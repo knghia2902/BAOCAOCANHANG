@@ -79,7 +79,7 @@ const allTools = [
     name: 'Quản Lý Hồ Sơ Phương Tiện 🚢',
     desc: 'Quản lý thông tin kỹ thuật, giấy tờ đăng kiểm, bảo hiểm và hồ sơ thuyền trưởng, thuyền viên của các phương tiện.',
     icon: 'directions_boat',
-    bgIcon: 'bg-amber-500/10 text-amber-600',
+    bgIcon: 'bg-primary/10 text-primary',
     tags: ['Hồ sơ phương tiện', 'Sà lan', 'Thuyền viên', 'Đăng kiểm']
   },
   {
@@ -103,7 +103,7 @@ const allTools = [
     name: 'Báo Cáo Tồn Kho 4 Kho 🏭',
     desc: 'Báo cáo tồn kho hàng sáng 4 kho, import 1 chạm từ file cân, cộng dồn lũy kế không đổi lô, chụp ảnh gửi Zalo và xuất Excel.',
     icon: 'warehouse',
-    bgIcon: 'bg-amber-600/10 text-amber-600',
+    bgIcon: 'bg-teal-50 text-teal-600',
     tags: ['Tồn kho 4 kho', 'Báo cáo sáng', 'Zalo', 'Excel']
   },
   {

@@ -70,9 +70,9 @@ watch(() => props.show, (isOpen) => {
                         <div 
                             :class="[
                                 'size-12 rounded-2xl flex items-center justify-center shrink-0',
-                                type === 'danger' ? 'bg-red-50 text-red-500' :
-                                type === 'warning' ? 'bg-amber-50 text-amber-500' :
-                                'bg-blue-50 text-blue-500'
+                                type === 'danger' ? 'bg-rose-50 text-rose-600' :
+                                type === 'warning' ? 'bg-rose-50 text-rose-600' :
+                                'bg-primary/10 text-primary'
                             ]"
                         >
                             <span class="material-symbols-outlined text-2xl">
@@ -100,9 +100,9 @@ watch(() => props.show, (isOpen) => {
                             @click="emit('confirm')"
                             :class="[
                                 'px-5 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm transition-all',
-                                type === 'danger' ? 'bg-red-500 hover:bg-red-600' :
-                                type === 'warning' ? 'bg-amber-500 hover:bg-amber-600' :
-                                'bg-primary hover:bg-primary-dark'
+                                type === 'danger' ? 'bg-rose-600 hover:bg-rose-700' :
+                                type === 'warning' ? 'bg-rose-600 hover:bg-rose-700' :
+                                'bg-primary hover:bg-[#3b5e9c]'
                             ]"
                         >
                             {{ confirmText }}

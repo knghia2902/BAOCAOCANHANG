@@ -3764,7 +3764,7 @@ async function compileAndDownload() {
                     <span class="text-xs font-black text-gray-800 truncate">
                         {{ activeBarge ? activeBarge.name : 'Chưa chọn sà lan' }}
                     </span>
-                    <span v-if="activeBarge?.config?.orderNo" class="text-xs font-mono font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                    <span v-if="activeBarge?.config?.orderNo" class="text-xs font-mono font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
                         {{ activeBarge.config.orderNo }}
                     </span>
                 </div>
@@ -3830,20 +3830,20 @@ async function compileAndDownload() {
                         </div>
 
                         <!-- 2 Tab Trạng thái: Chưa phân bổ | Đã phân bổ -->
-                        <div class="grid grid-cols-2 gap-1 bg-gray-200/60 p-1 rounded-xl">
+                        <div class="grid grid-cols-2 gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/60">
                             <button 
                                 type="button"
                                 @click="switchBargeStatusTab('pending')"
                                 :class="[
-                                    'py-1.5 px-2 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition-all',
+                                    'py-1.5 px-2 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1 transition-all',
                                     selectedBargeStatusTab === 'pending'
-                                        ? 'bg-amber-500 text-white shadow-xs'
-                                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                                        ? 'bg-primary text-white shadow-soft'
+                                        : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                                 ]"
                             >
                                 <span class="material-symbols-outlined text-[14px]">pending</span>
                                 <span>Chưa phân bổ</span>
-                                <span :class="['text-xs px-1.5 py-0.2 rounded-full font-bold', selectedBargeStatusTab === 'pending' ? 'bg-black/20 text-white' : 'bg-white text-gray-700 shadow-2xs']">
+                                <span :class="['text-xs px-1.5 py-0.2 rounded-full font-bold', selectedBargeStatusTab === 'pending' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-600']">
                                     {{ unallocatedBarges.length }}
                                 </span>
                             </button>
@@ -3851,15 +3851,15 @@ async function compileAndDownload() {
                                 type="button"
                                 @click="switchBargeStatusTab('completed')"
                                 :class="[
-                                    'py-1.5 px-2 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition-all',
+                                    'py-1.5 px-2 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1 transition-all',
                                     selectedBargeStatusTab === 'completed'
-                                        ? 'bg-teal-600 text-white shadow-xs'
-                                        : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                                        ? 'bg-teal-600 text-white shadow-soft'
+                                        : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                                 ]"
                             >
                                 <span class="material-symbols-outlined text-[14px]">check_circle</span>
                                 <span>Đã phân bổ</span>
-                                <span :class="['text-xs px-1.5 py-0.2 rounded-full font-bold', selectedBargeStatusTab === 'completed' ? 'bg-black/20 text-white' : 'bg-white text-gray-700 shadow-2xs']">
+                                <span :class="['text-xs px-1.5 py-0.2 rounded-full font-bold', selectedBargeStatusTab === 'completed' ? 'bg-white/20 text-white' : 'bg-teal-50 text-teal-600']">
                                     {{ allocatedBarges.length }}
                                 </span>
                             </button>
@@ -4072,7 +4072,7 @@ async function compileAndDownload() {
                         <div class="flex items-center gap-1.5">
                             <span class="text-gray-400 font-bold">Sà lan nguồn:</span>
                             <span class="font-black text-gray-800">{{ activeBarge.name }}</span>
-                            <span v-if="activeBarge.config?.orderNo" class="text-amber-700 font-mono font-bold">({{ activeBarge.config.orderNo }})</span>
+                            <span v-if="activeBarge.config?.orderNo" class="text-primary font-mono font-bold">({{ activeBarge.config.orderNo }})</span>
                             <span v-if="activeBarge.config?.goods" class="text-teal-700 font-bold">| {{ activeBarge.config.goods }}</span>
                         </div>
                     </div>
@@ -4122,7 +4122,7 @@ async function compileAndDownload() {
                 <div v-else class="flex items-center gap-2 shrink-0">
                     <span :class="[
                         'material-symbols-outlined text-lg',
-                        selectedBargeStatusTab === 'pending' ? 'text-amber-500' : 'text-teal-600'
+                        selectedBargeStatusTab === 'pending' ? 'text-primary' : 'text-teal-600'
                     ]">
                         directions_boat
                     </span>
@@ -4132,7 +4132,7 @@ async function compileAndDownload() {
                     <span :class="[
                         'text-xs font-black px-2 py-0.5 rounded-full border',
                         selectedBargeStatusTab === 'pending'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            ? 'bg-rose-50 text-rose-600 border-rose-200'
                             : 'bg-teal-50 text-teal-700 border-teal-200'
                     ]">
                         {{ filteredRightPanelBarges.length }} tàu
@@ -4234,18 +4234,8 @@ async function compileAndDownload() {
                     <div class="flex items-center gap-1.5 flex-nowrap overflow-x-auto scrollbar-none w-full sm:w-auto pb-0.5 sm:pb-0">
                     <!-- Tab 1 Actions -->
                     <template v-if="activeDataTab === 'source' && activeBargeId">
-                        <!-- Khi đã chọn tàu: hiển thị nút quay lại Danh sách tàu và các thao tác phiếu cân -->
+                        <!-- Khi đã chọn tàu: hiển thị các thao tác phiếu cân (nút Danh sách tàu đã có ở Header trên) -->
                         <template v-if="activeBargeId">
-                            <button
-                                type="button"
-                                @click="backToBargeList"
-                                class="h-7 px-3 bg-slate-100 text-gray-700 border border-gray-200 text-xs font-bold rounded-[8px] hover:bg-slate-200 active:scale-[0.98] transition-all flex items-center gap-1.5 shrink-0"
-                                title="Quay lại danh sách tàu / sà lan"
-                            >
-                                <span class="material-symbols-outlined text-[14px]">arrow_back</span>
-                                Danh sách tàu
-                            </button>
-
                             <div class="h-7 px-2.5 bg-teal-50 rounded-[8px] border border-teal-200 text-teal-700 flex items-center font-bold text-xs shrink-0">
                                 KL: {{ totalCsvWeightTons.toFixed(2) }}t
                             </div>
@@ -4378,7 +4368,7 @@ async function compileAndDownload() {
                                         <div class="flex items-center gap-2">
                                             <span :class="[
                                                 'material-symbols-outlined text-[18px]',
-                                                selectedBargeStatusTab === 'pending' ? 'text-amber-500' : 'text-teal-600'
+                                                selectedBargeStatusTab === 'pending' ? 'text-primary' : 'text-teal-600'
                                             ]">
                                                 {{ selectedBargeStatusTab === 'pending' ? 'directions_boat' : 'verified' }}
                                             </span>
@@ -4400,7 +4390,7 @@ async function compileAndDownload() {
                                     <td class="py-2.5 px-3 text-center">
                                         <span
                                             v-if="selectedBargeStatusTab === 'pending'"
-                                            class="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/70"
+                                            class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200/70"
                                         >
                                             <span class="material-symbols-outlined text-[13px]">pending</span>
                                             Chờ phân bổ
@@ -5057,22 +5047,22 @@ async function compileAndDownload() {
                 <!-- Dialog Header -->
                 <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
                     <div>
-                        <h3 class="text-sm font-black text-[#1e293b] flex items-center gap-1.5">
-                            <span class="material-symbols-outlined text-primary text-base">receipt_long</span>
+                        <h3 class="text-xl font-display font-black text-[#1e293b] flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-primary text-lg">receipt_long</span>
                             {{ editingTicket ? 'Chỉnh sửa phiếu cân' : 'Thêm phiếu cân thủ công' }}
                         </h3>
-                        <p class="text-xs text-gray-400">Nhập thông tin chi tiết của xe cân thực tế</p>
+                        <p class="text-xs text-slate-500 font-semibold">Nhập thông tin chi tiết của xe cân thực tế</p>
                     </div>
                     <button 
                         @click="showTicketDialog = false"
-                        class="size-8 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 flex items-center justify-center transition-all"
+                        class="size-10 bg-[#f1f5f9] rounded-full flex items-center justify-center text-gray-400 hover:text-red-400 hover:scale-105 active:scale-95 transition-all"
                     >
                         <span class="material-symbols-outlined text-base">close</span>
                     </button>
                 </div>
                 
                 <!-- Dialog Body -->
-                <div class="p-5 flex flex-col gap-4 overflow-y-auto max-h-[75vh]">
+                <div class="p-5 flex flex-col gap-4 overflow-y-auto scrollbar-none max-h-[75vh]">
                     <div class="grid grid-cols-2 gap-4">
                         <!-- Plate Number -->
                         <div class="flex flex-col gap-1.5">
@@ -5201,7 +5191,7 @@ async function compileAndDownload() {
                             <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Hình thức</label>
                             <select 
                                 v-model="dialogTicket.direction" 
-                                class="px-3.5 py-2.5 rounded-[12px] border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary bg-white cursor-pointer"
+                                class="px-3.5 py-2.5 rounded-2xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary bg-white cursor-pointer"
                             >
                                 <option value="XUẤT KHẨU">XUẤT KHẨU</option>
                                 <option value="NHẬP KHẨU">NHẬP KHẨU</option>
@@ -5209,25 +5199,25 @@ async function compileAndDownload() {
                             </select>
                         </div>
 
-                        <!-- Customer -->
-                        <div class="flex flex-col gap-1.5">
-                            <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Khách hàng</label>
-                            <input 
-                                v-model="dialogTicket.customer" 
-                                type="text" 
-                                placeholder="Tên khách hàng..." 
-                                class="px-3.5 py-2.5 rounded-[12px] border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
-                            >
-                        </div>
-
-                        <!-- Order Number (Số lệnh) -->
+                        <!-- Order Number (Số lệnh - cạnh Hình thức) -->
                         <div class="flex flex-col gap-1.5">
                             <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Số lệnh xuất / nhận</label>
                             <input 
                                 v-model="dialogTicket.orderNo" 
                                 type="text" 
                                 placeholder="Ví dụ: L12345..." 
-                                class="px-3.5 py-2.5 rounded-[12px] border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
+                                class="px-3.5 py-2.5 rounded-2xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
+                            >
+                        </div>
+
+                        <!-- Customer (Full width col-span-2) -->
+                        <div class="flex flex-col gap-1.5 col-span-2">
+                            <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Khách hàng</label>
+                            <input 
+                                v-model="dialogTicket.customer" 
+                                type="text" 
+                                placeholder="Tên khách hàng..." 
+                                class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
                             >
                         </div>
 
@@ -5426,8 +5416,8 @@ async function compileAndDownload() {
                         <div 
                             class="size-10 rounded-full flex items-center justify-center"
                             :class="[
-                                confirmDialog.type === 'danger' ? 'bg-red-50 text-red-600' :
-                                confirmDialog.type === 'warning' ? 'bg-amber-50 text-amber-600' :
+                                confirmDialog.type === 'danger' ? 'bg-rose-50 text-rose-600' :
+                                confirmDialog.type === 'warning' ? 'bg-rose-50 text-rose-600' :
                                 confirmDialog.type === 'success' ? 'bg-teal-50 text-teal-600' :
                                 'bg-primary/10 text-primary'
                             ]"
@@ -5441,13 +5431,13 @@ async function compileAndDownload() {
                                 }}
                             </span>
                         </div>
-                        <h3 class="text-sm font-black text-gray-900 leading-tight">
+                        <h3 class="text-xl font-display font-black text-[#1e293b] leading-tight">
                             {{ confirmDialog.title }}
                         </h3>
                     </div>
                     
                     <!-- Message Content -->
-                    <div class="text-xs font-semibold text-gray-700 leading-relaxed whitespace-pre-wrap max-h-[300px] overflow-y-auto pr-1">
+                    <div class="text-xs font-semibold text-gray-700 leading-relaxed whitespace-pre-wrap max-h-[300px] overflow-y-auto scrollbar-none pr-1">
                         {{ confirmDialog.message }}
                     </div>
                     
@@ -5455,18 +5445,18 @@ async function compileAndDownload() {
                     <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-50">
                         <button 
                             @click="handleConfirmCancel"
-                            class="h-9 px-4 rounded-[12px] text-xs font-bold text-gray-500 hover:bg-gray-50 active:scale-95 transition-all border border-gray-100"
+                            class="h-9 px-4 rounded-2xl text-xs font-bold text-gray-500 hover:bg-gray-50 active:scale-95 transition-all border border-gray-200"
                         >
                             {{ confirmDialog.cancelText }}
                         </button>
                         <button 
                             @click="handleConfirmOk"
-                            class="h-9 px-4 rounded-[12px] text-xs font-bold text-white active:scale-95 transition-all"
+                            class="h-9 px-4 rounded-2xl text-xs font-bold text-white active:scale-95 transition-all"
                             :class="[
-                                confirmDialog.type === 'danger' ? 'bg-red-600 hover:bg-red-700' :
-                                confirmDialog.type === 'warning' ? 'bg-amber-500 hover:bg-amber-600' :
+                                confirmDialog.type === 'danger' ? 'bg-rose-600 hover:bg-rose-700' :
+                                confirmDialog.type === 'warning' ? 'bg-rose-600 hover:bg-rose-700' :
                                 confirmDialog.type === 'success' ? 'bg-teal-600 hover:bg-teal-700' :
-                                'bg-primary hover:bg-primary/95'
+                                'bg-primary hover:bg-[#3b5e9c]'
                             ]"
                         >
                             {{ confirmDialog.okText }}

@@ -144,7 +144,7 @@ onUnmounted(() => {
     <!-- Demo Mode Top Alert Banner -->
     <div
       v-if="authStore.isDemoMode"
-      class="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white text-xs font-bold py-2 px-4 text-center flex flex-wrap items-center justify-center gap-3 sticky top-0 z-[60] shadow-md no-print"
+      class="bg-gradient-to-r from-primary via-teal-600 to-primary text-white text-xs font-bold py-2 px-4 text-center flex flex-wrap items-center justify-center gap-3 sticky top-0 z-[60] shadow-md no-print"
     >
       <div class="flex items-center gap-1.5 font-display font-black tracking-wide uppercase">
         <span class="material-symbols-outlined text-base animate-pulse">science</span>
@@ -164,7 +164,7 @@ onUnmounted(() => {
         <button
           type="button"
           @click="handleHeaderLogout"
-          class="bg-white text-orange-600 hover:bg-white/90 px-2.5 py-1 rounded-lg text-xs font-black transition-all shadow-sm cursor-pointer"
+          class="bg-white text-primary hover:bg-white/90 px-2.5 py-1 rounded-lg text-xs font-black transition-all shadow-sm cursor-pointer"
         >
           Thoát Demo
         </button>
@@ -288,7 +288,7 @@ onUnmounted(() => {
                 @click="closeDropdown"
                 class="px-4 py-2.5 hover:bg-primary/10 text-[#1e293b]/85 font-bold text-xs flex items-center gap-2 transition-colors border-t border-primary/5"
               >
-                <span class="material-symbols-outlined text-base text-amber-500">settings_applications</span>
+                <span class="material-symbols-outlined text-base text-primary/60">settings_applications</span>
                 Trang quản trị (Admin)
               </router-link>
  

@@ -690,7 +690,7 @@ onMounted(async () => {
                             selectedVesselId === vessel.id
                                 ? 'bg-primary/[0.06] border-primary shadow-xs'
                                 : (vessel.is_pinned
-                                    ? 'bg-amber-50/25 border-amber-200/80 hover:border-amber-300 hover:bg-amber-50/50'
+                                    ? 'bg-primary/[0.04] border-primary/25 hover:border-primary/40 hover:bg-primary/[0.07]'
                                     : 'bg-white border-gray-100 hover:border-primary/30 hover:bg-gray-50/70')
                         ]"
                     >
@@ -701,7 +701,7 @@ onMounted(async () => {
                                     :class="[
                                         'material-symbols-outlined text-lg shrink-0',
                                         vessel.is_pinned
-                                            ? 'text-amber-500'
+                                            ? 'text-primary'
                                             : (selectedVesselId === vessel.id ? 'text-primary' : 'text-gray-400')
                                     ]"
                                 >
@@ -715,7 +715,7 @@ onMounted(async () => {
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <span
                                     v-if="vessel.is_pinned"
-                                    class="size-5 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"
+                                    class="size-5 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"
                                     title="Tàu đặc biệt được ghim lên đầu"
                                 >
                                     <span class="material-symbols-outlined text-xs">push_pin</span>
@@ -757,7 +757,7 @@ onMounted(async () => {
                                             "
                                             class="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1e293b] hover:bg-primary/5 hover:text-primary flex items-center gap-2 transition-colors cursor-pointer"
                                         >
-                                            <span class="material-symbols-outlined text-sm" :class="vessel.is_pinned ? 'text-amber-500' : 'text-slate-400'">push_pin</span>
+                                            <span class="material-symbols-outlined text-sm" :class="vessel.is_pinned ? 'text-primary' : 'text-slate-400'">push_pin</span>
                                             <span>{{ vessel.is_pinned ? 'Bỏ ghim tàu' : 'Ghim lên đầu' }}</span>
                                         </button>
 
@@ -824,7 +824,7 @@ onMounted(async () => {
                                 </h3>
                                 <span
                                     v-if="selectedVessel.is_pinned"
-                                    class="size-5 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"
+                                    class="size-5 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"
                                     title="Tàu đặc biệt được ghim lên đầu"
                                 >
                                     <span class="material-symbols-outlined text-xs">push_pin</span>
@@ -885,7 +885,7 @@ onMounted(async () => {
                                             "
                                             class="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1e293b] hover:bg-primary/5 hover:text-primary flex items-center gap-2 transition-colors cursor-pointer"
                                         >
-                                            <span class="material-symbols-outlined text-sm" :class="selectedVessel.is_pinned ? 'text-amber-500' : 'text-slate-400'">push_pin</span>
+                                            <span class="material-symbols-outlined text-sm" :class="selectedVessel.is_pinned ? 'text-primary' : 'text-slate-400'">push_pin</span>
                                             <span>{{ selectedVessel.is_pinned ? 'Bỏ ghim tàu' : 'Ghim lên đầu' }}</span>
                                         </button>
                                         <button

@@ -1006,8 +1006,8 @@ async function generateMinutes() {
                     'fixed bottom-6 right-6 z-[110] px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 animate-slide-in',
                     toast.type === 'success' ? 'bg-teal-50 border-teal-200 text-teal-800' :
                     toast.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' :
-                    toast.type === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' :
-                    'bg-sky-50 border-sky-200 text-sky-800'
+                    toast.type === 'warning' ? 'bg-rose-50 border-rose-200 text-rose-800' :
+                    'bg-primary/10 border-primary/20 text-primary'
                 ]"
             >
                 <span class="material-symbols-outlined text-base">

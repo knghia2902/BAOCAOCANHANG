@@ -4942,7 +4942,7 @@ defineExpose({
                 <div class="flex flex-wrap gap-2 mb-6">
                     <span class="text-xs font-bold px-3 py-1 bg-primary/10 text-primary rounded-full">Tổng quan</span>
                     <span class="text-xs font-bold px-3 py-1 bg-teal-500/10 text-teal-600 rounded-full">Tiến độ tàu</span>
-                    <span class="text-xs font-bold px-3 py-1 bg-amber-500/10 text-amber-600 rounded-full">Điều độ cảng</span>
+                    <span class="text-xs font-bold px-3 py-1 bg-primary/10 text-primary rounded-full">Điều độ cảng</span>
                 </div>
             </div>
             
@@ -4971,7 +4971,7 @@ defineExpose({
                 
                 <!-- Status bar -->
                 <div class="flex items-center gap-3">
-                    <div v-if="!authStore.isAuthenticated" class="hidden lg:flex items-center gap-1.5 text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+                    <div v-if="!authStore.isAuthenticated" class="hidden lg:flex items-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200">
                         <span class="material-symbols-outlined text-xs">warning</span>
                         Chưa đăng nhập! Dữ liệu đang được lưu tạm thời.
                     </div>
@@ -5232,7 +5232,7 @@ defineExpose({
                             <div class="bg-white rounded-[24px] p-4 soft-shadow border border-primary/5 flex items-center gap-4">
                                 <div 
                                     class="size-11 rounded-[12px] flex items-center justify-center flex-shrink-0 transition-all"
-                                    :class="isOnline ? 'bg-teal-500/10 text-teal-600' : 'bg-amber-500/10 text-amber-600'"
+                                    :class="isOnline ? 'bg-teal-500/10 text-teal-600' : 'bg-rose-50 text-rose-600'"
                                 >
                                     <span class="material-symbols-outlined text-xl">{{ isOnline ? 'cloud' : 'cloud_off' }}</span>
                                 </div>
@@ -5240,7 +5240,7 @@ defineExpose({
                                     <p class="text-xs font-bold text-gray-400 uppercase tracking-wider">Đồng bộ đám mây</p>
                                     <h4 
                                         class="text-lg font-black transition-colors"
-                                        :class="isOnline ? 'text-teal-600' : 'text-amber-600'"
+                                        :class="isOnline ? 'text-teal-600' : 'text-rose-600'"
                                     >
                                         {{ isOnline ? 'Đã kết nối' : 'Ngoại tuyến' }}
                                     </h4>
@@ -5463,7 +5463,7 @@ defineExpose({
                                     v-if="activeVessel?.status === 'done' && !isDeHeusVessel(activeVessel) && authStore.role === 'admin'"
                                     @click="handleReopenVessel(activeVesselId!)"
                                     :disabled="isUpdatingVesselStatus"
-                                    class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-[12px] shadow-soft hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1.5 disabled:opacity-50"
+                                    class="px-3.5 py-2 bg-primary hover:bg-[#3b5e9c] text-white font-bold text-xs rounded-[12px] shadow-soft hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1.5 disabled:opacity-50"
                                     title="Mở lại làm hàng cho tàu này (Chỉ Quản trị viên)"
                                 >
                                     <span class="material-symbols-outlined text-sm">lock_open</span>
@@ -5517,12 +5517,12 @@ defineExpose({
                                 </div>
                             </div>
                             <div class="bg-white rounded-[24px] p-4 soft-shadow border border-primary/5 flex items-center gap-4">
-                                <div class="size-11 bg-amber-500/10 text-amber-600 rounded-[12px] flex items-center justify-center flex-shrink-0">
+                                <div class="size-11 bg-primary/10 text-primary rounded-[12px] flex items-center justify-center flex-shrink-0">
                                     <span class="material-symbols-outlined text-xl">scale</span>
                                 </div>
                                 <div>
                                     <p class="text-xs font-bold text-gray-400 uppercase tracking-wider">Tổng khối lượng nhận</p>
-                                    <h4 class="text-lg font-black text-amber-600">{{ formatNumber(filteredVesselBarges.reduce((sum, b) => sum + b.totalWeight, 0)) }} <span class="text-xs font-bold text-gray-400">kg</span></h4>
+                                    <h4 class="text-lg font-black text-primary">{{ formatNumber(filteredVesselBarges.reduce((sum, b) => sum + b.totalWeight, 0)) }} <span class="text-xs font-bold text-gray-400">kg</span></h4>
                                 </div>
                             </div>
                         </div>
@@ -5674,9 +5674,9 @@ defineExpose({
                         </div>
 
                         <!-- Read-only Banner in Active Barge Workspace -->
-                        <div v-if="isCurrentVesselDone" class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-[20px] text-xs flex items-center justify-between shadow-sm">
+                        <div v-if="isCurrentVesselDone" class="bg-primary/5 border border-primary/20 text-[#1e293b] px-4 py-3 rounded-[20px] text-xs flex items-center justify-between shadow-sm">
                             <div class="flex items-center gap-2">
-                                <span class="material-symbols-outlined text-amber-600 text-lg">lock</span>
+                                <span class="material-symbols-outlined text-primary text-lg">lock</span>
                                 <span>
                                     <strong>Chế độ Chỉ xem (Read-only):</strong> Tàu <strong>{{ activeVessel?.name }}</strong> đã chốt số liệu. Dữ liệu xe cân đang được bảo vệ. Bạn vẫn có thể in phiếu (A5) và xuất Excel bình thường.
                                 </span>
@@ -5685,7 +5685,7 @@ defineExpose({
                                 v-if="authStore.role === 'admin'"
                                 @click="handleReopenVessel(activeVesselId!)"
                                 :disabled="isUpdatingVesselStatus"
-                                class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-[10px] text-xs flex items-center gap-1 shadow-sm transition-all disabled:opacity-50 shrink-0 ml-2"
+                                class="px-3 py-1.5 bg-primary hover:bg-[#3b5e9c] text-white font-bold rounded-[10px] text-xs flex items-center gap-1 shadow-sm transition-all disabled:opacity-50 shrink-0 ml-2"
                                 title="Mở lại làm hàng cho tàu (Chỉ Quản trị viên)"
                             >
                                 <span class="material-symbols-outlined text-sm">lock_open</span>
@@ -5738,12 +5738,12 @@ defineExpose({
                                         </div>
                                     </div>
                                     <div class="bg-white rounded-2xl p-2 sm:p-3 soft-shadow border border-primary/5 flex items-center gap-1.5 sm:gap-3">
-                                        <div class="size-7 sm:size-9 bg-amber-500/10 text-amber-600 rounded-[10px] sm:rounded-[12px] flex items-center justify-center flex-shrink-0">
+                                        <div class="size-7 sm:size-9 bg-primary/10 text-primary rounded-[10px] sm:rounded-[12px] flex items-center justify-center flex-shrink-0">
                                             <span class="material-symbols-outlined text-sm sm:text-lg">monitoring</span>
                                         </div>
                                         <div class="min-w-0 flex-1">
                                             <p class="text-xs font-bold text-gray-400 uppercase tracking-wider truncate">Trung bình</p>
-                                            <h4 class="text-xs sm:text-base font-black text-amber-600 truncate">{{ formatNumber(avgNetWeight) }} <span class="text-xs sm:text-xs font-bold">kg</span></h4>
+                                            <h4 class="text-xs sm:text-base font-black text-primary truncate">{{ formatNumber(avgNetWeight) }} <span class="text-xs sm:text-xs font-bold">kg</span></h4>
                                         </div>
                                     </div>
                                 </div>
@@ -6278,7 +6278,7 @@ defineExpose({
         </div>
 
         <!-- GLOBAL TOAST BANNER -->
-        <div v-if="toastMessage" :class="['fixed bottom-8 right-8 z-[200] px-6 py-4 rounded-[16px] shadow-lg border text-sm font-bold flex items-center gap-2 animate-fade-in no-print', toastType === 'success' ? 'bg-teal-50 border-teal-200 text-teal-700' : (toastType === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-red-50 border-red-200 text-red-700')]">
+        <div v-if="toastMessage" :class="['fixed bottom-8 right-8 z-[200] px-6 py-4 rounded-[16px] shadow-lg border text-sm font-bold flex items-center gap-2 animate-fade-in no-print', toastType === 'success' ? 'bg-teal-50 border-teal-200 text-teal-700' : 'bg-rose-50 border-rose-200 text-rose-700']">
             <span class="material-symbols-outlined text-lg">{{ toastType === 'success' ? 'check_circle' : (toastType === 'warning' ? 'warning' : 'error') }}</span>
             <span>{{ toastMessage }}</span>
         </div>
@@ -6355,8 +6355,8 @@ defineExpose({
                     <div 
                         class="size-10 rounded-full flex items-center justify-center"
                         :class="[
-                            confirmDialog.type === 'danger' ? 'bg-red-50 text-red-600' :
-                            confirmDialog.type === 'warning' ? 'bg-amber-50 text-amber-600' :
+                            confirmDialog.type === 'danger' ? 'bg-rose-50 text-rose-600' :
+                            confirmDialog.type === 'warning' ? 'bg-rose-50 text-rose-600' :
                             confirmDialog.type === 'success' ? 'bg-teal-50 text-teal-600' :
                             'bg-primary/10 text-primary'
                         ]"
@@ -6392,8 +6392,8 @@ defineExpose({
                         @click="handleConfirmOk"
                         class="h-9 px-4 rounded-[12px] text-xs font-bold text-white active:scale-95 transition-all"
                         :class="[
-                            confirmDialog.type === 'danger' ? 'bg-red-600 hover:bg-red-700' :
-                            confirmDialog.type === 'warning' ? 'bg-amber-500 hover:bg-amber-600' :
+                            confirmDialog.type === 'danger' ? 'bg-rose-600 hover:bg-rose-700' :
+                            confirmDialog.type === 'warning' ? 'bg-rose-600 hover:bg-rose-700' :
                             confirmDialog.type === 'success' ? 'bg-teal-600 hover:bg-teal-700' :
                             'bg-primary hover:bg-primary/95'
                         ]"

@@ -3051,7 +3051,7 @@ async function exportHistoryTrips() {
                         </button>
                     </div>
 
-                    <div class="p-5 flex flex-col gap-4 overflow-y-auto max-h-[75vh]">
+                    <div class="p-5 flex flex-col gap-4 overflow-y-auto scrollbar-none max-h-[75vh]">
                         <div class="grid grid-cols-2 gap-4">
                             <div class="flex flex-col gap-1.5">
                                 <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -3133,25 +3133,25 @@ async function exportHistoryTrips() {
                                 />
                             </div>
 
-                            <div class="flex flex-col gap-1.5">
+                            <div class="flex flex-col gap-1.5 col-span-2">
                                 <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">
                                     Khách hàng
                                 </label>
                                 <input
                                     v-model="dialogTicket.customer"
                                     type="text"
-                                    class="px-3.5 py-2.5 rounded-2xl bg-[#f1f5f9] border border-transparent focus:border-primary/30 focus:bg-white text-xs font-semibold focus:outline-none"
+                                    class="w-full px-3.5 py-2.5 rounded-2xl bg-[#f1f5f9] border border-transparent focus:border-primary/30 focus:bg-white text-xs font-semibold focus:outline-none"
                                 />
                             </div>
 
-                            <div class="flex flex-col gap-1.5">
+                            <div class="flex flex-col gap-1.5 col-span-2">
                                 <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">
                                     Loại hàng hóa
                                 </label>
                                 <input
                                     v-model="dialogTicket.cargoType"
                                     type="text"
-                                    class="px-3.5 py-2.5 rounded-2xl bg-[#f1f5f9] border border-transparent focus:border-primary/30 focus:bg-white text-xs font-semibold focus:outline-none"
+                                    class="w-full px-3.5 py-2.5 rounded-2xl bg-[#f1f5f9] border border-transparent focus:border-primary/30 focus:bg-white text-xs font-semibold focus:outline-none"
                                 />
                             </div>
 
@@ -3481,7 +3481,7 @@ async function exportHistoryTrips() {
                                 confirmDialog.type === 'danger'
                                     ? 'bg-red-50 text-red-600'
                                     : confirmDialog.type === 'warning'
-                                      ? 'bg-amber-50 text-amber-600'
+                                      ? 'bg-rose-50 text-rose-600'
                                       : 'bg-primary/10 text-primary'
                             ]"
                         >
@@ -3520,7 +3520,7 @@ async function exportHistoryTrips() {
                                 confirmDialog.type === 'danger'
                                     ? 'bg-red-600 hover:bg-red-700'
                                     : confirmDialog.type === 'warning'
-                                      ? 'bg-amber-500 hover:bg-amber-600'
+                                      ? 'bg-rose-600 hover:bg-rose-700'
                                       : 'bg-primary hover:bg-primary/95'
                             ]"
                         >

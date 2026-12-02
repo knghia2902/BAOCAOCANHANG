@@ -597,7 +597,7 @@ const selectTool = (id: string) => {
                                             step.noteType === 'success'
                                                 ? 'bg-teal-50 border-teal-200 text-teal-800'
                                                 : step.noteType === 'warning'
-                                                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                                  ? 'bg-rose-50 border-rose-200 text-rose-800'
                                                   : 'bg-primary/5 border-primary/20 text-primary'
                                         ]"
                                     >

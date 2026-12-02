@@ -1079,7 +1079,7 @@ const getActionColor = (action: string) => {
     if (action.includes('Đăng xuất')) return 'bg-slate-100 text-slate-600';
     if (action.includes('Xóa')) return 'bg-rose-50 text-rose-600';
     if (action.includes('Tạo')) return 'bg-primary/10 text-primary';
-    if (action.includes('Sửa') || action.includes('Cập nhật') || action.includes('Lưu')) return 'bg-amber-50 text-amber-600';
+    if (action.includes('Sửa') || action.includes('Cập nhật') || action.includes('Lưu')) return 'bg-primary/10 text-primary';
     if (action.includes('mật khẩu') || action.includes('Đổi')) return 'bg-slate-100 text-[#1e293b]';
     if (action.includes('Phân quyền')) return 'bg-primary/10 text-primary';
     return 'bg-primary/10 text-primary';
@@ -1499,7 +1499,7 @@ onMounted(async () => {
                                             <button
                                                 @click="openEditAccountModal(acc)"
                                                 title="Chỉnh sửa tài khoản"
-                                                class="size-8 rounded-full bg-amber-50 text-amber-600 hover:bg-amber-100 flex items-center justify-center active:scale-95 transition-all"
+                                                class="size-8 rounded-full bg-primary/5 text-primary hover:bg-primary/10 flex items-center justify-center active:scale-95 transition-all"
                                             >
                                                 <span class="material-symbols-outlined text-[18px]">edit</span>
                                             </button>
@@ -1615,7 +1615,7 @@ onMounted(async () => {
                                     <span class="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-600 text-xs font-bold">
                                         {{ getRoleAccountCount(selectedRoleToConfigure) }} nhân sự
                                     </span>
-                                    <span v-if="hasUnsavedRoleChanges" class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200 text-xs font-bold">
+                                    <span v-if="hasUnsavedRoleChanges" class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">
                                         Chưa lưu thay đổi
                                     </span>
                                 </div>
@@ -1629,14 +1629,14 @@ onMounted(async () => {
                                     <button
                                         @click="openEditRoleModal(selectedRoleToConfigure)"
                                         title="Chỉnh sửa tên & mô tả chức vụ"
-                                        class="size-9 rounded-full bg-amber-50 text-amber-600 hover:bg-amber-100 flex items-center justify-center transition-all active:scale-95"
+                                        class="size-8 rounded-full bg-primary/5 text-primary hover:bg-primary/10 flex items-center justify-center transition-all active:scale-95"
                                     >
                                         <span class="material-symbols-outlined text-[18px]">edit</span>
                                     </button>
                                     <button
                                         @click="handleDeleteCustomRole(selectedRoleToConfigure)"
                                         title="Xóa chức vụ này"
-                                        class="size-9 rounded-full bg-rose-50 text-rose-500 hover:bg-rose-100 flex items-center justify-center transition-all active:scale-95"
+                                        class="size-8 rounded-full bg-red-50 text-red-500 hover:bg-red-100 flex items-center justify-center transition-all active:scale-95"
                                     >
                                         <span class="material-symbols-outlined text-[18px]">delete</span>
                                     </button>
@@ -1823,7 +1823,7 @@ onMounted(async () => {
                         </template>
 
                         <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-dashed border-primary/10">
-                            <span v-if="hasUnsavedRoleChanges" class="text-xs font-bold text-amber-600 flex items-center gap-1.5">
+                            <span v-if="hasUnsavedRoleChanges" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
                                 <span class="material-symbols-outlined text-sm">info</span>
                                 Bạn có thay đổi phân quyền chưa lưu. Bấm nút bên phải để áp dụng.
                             </span>

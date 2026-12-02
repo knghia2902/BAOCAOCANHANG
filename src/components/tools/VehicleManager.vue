@@ -486,10 +486,10 @@ const handleExportExcel = async () => {
 </script>
 
 <template>
-    <div class="w-full flex-1 flex flex-col gap-6 bg-white rounded-3xl p-6 border border-primary/5 shadow-soft">
+    <div class="w-full h-full flex-1 flex flex-col gap-5 min-h-0 bg-white rounded-3xl p-6 border border-primary/5 shadow-soft">
         
         <!-- Header Section -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 pb-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 pb-4 shrink-0">
             <div>
                 <h3 class="text-xl font-display font-black text-primary flex items-center gap-2">
                     <span class="material-symbols-outlined text-2xl">local_shipping</span>
@@ -540,10 +540,10 @@ const handleExportExcel = async () => {
         </div>
 
         <!-- Add/Edit form + Search in 1 row grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] gap-6 flex-1 min-h-0">
             
             <!-- Form Card -->
-            <div v-if="canManageCreate || canManageUpdate" class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col gap-4">
+            <div v-if="canManageCreate || canManageUpdate" class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col gap-4 self-start">
                 <h4 class="text-xs font-black text-primary flex items-center gap-1.5">
                     <span class="material-symbols-outlined text-base">{{ editingIndex !== null ? 'edit_note' : 'add_circle' }}</span>
                     {{ editingIndex !== null ? 'Cập nhật thông tin xe' : 'Thêm xe mới' }}
@@ -606,9 +606,9 @@ const handleExportExcel = async () => {
             </div>
 
             <!-- Table & Search Card -->
-            <div :class="(canManageCreate || canManageUpdate) ? 'lg:col-span-2' : 'lg:col-span-3'" class="flex flex-col gap-4">
+            <div :class="(canManageCreate || canManageUpdate) ? 'lg:col-span-2' : 'lg:col-span-3'" class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col gap-4 h-full min-h-0">
                 <!-- Search bar -->
-                <div class="relative w-full">
+                <div class="relative w-full shrink-0">
                     <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
                     <input 
                         type="text" 
@@ -619,8 +619,8 @@ const handleExportExcel = async () => {
                 </div>
 
                 <!-- Vehicles Table -->
-                <div class="bg-white rounded-[24px] border border-primary/5 shadow-sm overflow-hidden">
-                    <div class="overflow-auto scrollbar-none max-h-[400px]">
+                <div class="flex-1 min-h-0 flex flex-col bg-white rounded-[24px] border border-primary/5 shadow-sm overflow-hidden">
+                    <div class="flex-1 min-h-0 overflow-auto scrollbar-none">
                         <table class="w-full text-left border-collapse text-xs font-semibold whitespace-nowrap">
                             <thead class="bg-gray-50 border-b border-gray-100 sticky top-0 z-10 text-xs text-gray-500 uppercase tracking-wider select-none">
                                 <tr>

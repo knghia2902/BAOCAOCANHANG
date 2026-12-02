@@ -599,15 +599,15 @@ onMounted(() => {
                 type="button"
                 @click="selectStatusQuickFilter('EMPTY_YARD')"
                 :class="[
-                    'bg-white rounded-[24px] px-4 py-3 border text-left transition-all cursor-pointer shadow-soft hover:border-amber-400',
-                    activeTab === 'STATUS' && statusFilter === 'EMPTY_YARD' ? 'border-amber-500 ring-2 ring-amber-200' : 'border-primary/5'
+                    'bg-white rounded-[24px] px-4 py-3 border text-left transition-all cursor-pointer shadow-soft hover:border-rose-300',
+                    activeTab === 'STATUS' && statusFilter === 'EMPTY_YARD' ? 'border-rose-500 ring-2 ring-rose-200' : 'border-primary/5'
                 ]"
             >
                 <div class="text-xs font-bold text-slate-500 flex items-center justify-between">
                     <span>Cont rỗng (đã xá)</span>
-                    <span class="size-2.5 rounded-full bg-amber-500"></span>
+                    <span class="size-2.5 rounded-full bg-rose-500"></span>
                 </div>
-                <div class="text-xl font-display font-black text-amber-600 mt-1">
+                <div class="text-xl font-display font-black text-rose-600 mt-1">
                     {{ yardSummary.emptyCount.toLocaleString('en-US') }} <span class="text-xs font-bold text-slate-400">cont</span>
                 </div>
             </button>
@@ -737,7 +737,7 @@ onMounted(() => {
                             <td class="px-3 py-2.5 text-center font-bold text-primary">{{ r.displayDate }}</td>
                             <td class="px-3 py-2.5 text-right font-bold">{{ r.containerIn || '-' }}</td>
                             <td class="px-3 py-2.5 text-right font-bold text-teal-600">{{ r.containerOut || '-' }}</td>
-                            <td class="px-3 py-2.5 text-right font-bold text-amber-600">{{ r.containerLoad || '-' }}</td>
+                            <td class="px-3 py-2.5 text-right font-bold text-primary">{{ r.containerLoad || '-' }}</td>
                             <td class="px-3 py-2.5 text-right">{{ formatKg(r.haWeightKg) }}</td>
                             <td class="px-3 py-2.5 text-right font-bold">{{ formatKg(r.loadWeightKg) }}</td>
                             <td class="px-3 py-2.5 text-right font-bold text-primary">{{ r.loadWeightKg ? formatTons(r.loadWeightKg) : '-' }}</td>
@@ -748,7 +748,7 @@ onMounted(() => {
                             <td class="px-3 py-2.5 text-center">TỔNG CỘNG</td>
                             <td class="px-3 py-2.5 text-right">{{ dailyReportComputed.totalIn.toLocaleString('en-US') }}</td>
                             <td class="px-3 py-2.5 text-right text-teal-700">{{ dailyReportComputed.totalOut.toLocaleString('en-US') }}</td>
-                            <td class="px-3 py-2.5 text-right text-amber-700">{{ dailyReportComputed.totalLoad.toLocaleString('en-US') }}</td>
+                            <td class="px-3 py-2.5 text-right text-primary">{{ dailyReportComputed.totalLoad.toLocaleString('en-US') }}</td>
                             <td class="px-3 py-2.5 text-right">{{ formatKg(dailyReportComputed.totalHaWeightKg) }}</td>
                             <td class="px-3 py-2.5 text-right">{{ formatKg(dailyReportComputed.totalLoadWeightKg) }}</td>
                             <td class="px-3 py-2.5 text-right text-primary">{{ formatTons(dailyReportComputed.totalLoadWeightKg) }}</td>
@@ -800,7 +800,7 @@ onMounted(() => {
                                         r.status === 'LOADED'
                                             ? 'bg-primary/10 text-primary'
                                             : r.status === 'EMPTY_YARD'
-                                                ? 'bg-amber-50 text-amber-700'
+                                                ? 'bg-rose-50 text-rose-600'
                                                 : 'bg-teal-50 text-teal-600'
                                     ]"
                                 >
@@ -977,7 +977,7 @@ onMounted(() => {
                             :class="[
                                 'px-3 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer text-left',
                                 baselineTargetStatus === 'EMPTY_YARD'
-                                    ? 'bg-amber-50 border-amber-500 text-amber-800 ring-2 ring-amber-200'
+                                    ? 'bg-rose-50 border-rose-500 text-rose-700 ring-2 ring-rose-200'
                                     : 'bg-[#f1f5f9] border-transparent text-slate-600 hover:bg-slate-200/70'
                             ]"
                         >
@@ -1053,7 +1053,7 @@ onMounted(() => {
                         <span class="text-teal-700">
                             Tìm thấy {{ baselineParsedContainers.length.toLocaleString('en-US') }} mã container hợp lệ
                         </span>
-                        <span v-if="baselineDuplicateCount > 0" class="text-amber-700">
+                        <span v-if="baselineDuplicateCount > 0" class="text-rose-600">
                             Đã gộp trùng: {{ baselineDuplicateCount }}
                         </span>
                     </div>

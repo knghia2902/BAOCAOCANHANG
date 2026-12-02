@@ -4,11 +4,11 @@ milestone: v1.2
 milestone_name: Enterprise Workspace & Web Query Performance Optimization
 current_phase: 25
 current_phase_name: chu-n-h-a-to-n-b-giao-di-n-theo-design-md
-status: executing
-stopped_at: Completed Phase 25 Wave 2 (25-02, 25-03, 25-04); ready for Wave 2 UAT
-last_updated: "2026-11-28T05:08:17.504Z"
-last_activity: 2026-11-26
-last_activity_desc: Phase 25 execution started
+status: completed
+stopped_at: Completed Phase 25 (all 6 plans 25-01..25-06 and 12/12 UAT tests verified)
+last_updated: "2026-12-02T09:08:00.000Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 25 UAT completed and verified
 progress:
   total_phases: 20
   completed_phases: 16

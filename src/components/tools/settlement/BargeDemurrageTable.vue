@@ -80,7 +80,7 @@ const totalAmount = computed(() => {
                 </p>
             </div>
             <div class="flex items-center gap-2">
-                <span class="px-2.5 py-1 bg-amber-50 text-amber-700 text-xs font-bold rounded-lg border border-amber-200">
+                <span class="px-2.5 py-1 bg-primary/10 text-primary text-xs font-bold rounded-lg border border-primary/20">
                     Quy tắc làm tròn: lẻ ≤ 0.5 ngày tính 0.5, lẻ > 0.5 tính 1.0 ngày
                 </span>
             </div>
@@ -153,7 +153,7 @@ const totalAmount = computed(() => {
                         </td>
 
                         <!-- Số ngày vượt lưu thô -->
-                        <td class="px-3 py-2 text-center font-mono" :class="b.excessDaysRaw > 0 ? 'text-amber-700 font-bold' : 'text-slate-400'">
+                        <td class="px-3 py-2 text-center font-mono" :class="b.excessDaysRaw > 0 ? 'text-rose-600 font-bold' : 'text-slate-400'">
                             {{ b.excessDaysRaw > 0 ? formatNumber(b.excessDaysRaw, 1) : '-' }}
                         </td>
 

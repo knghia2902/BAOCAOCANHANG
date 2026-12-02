@@ -126,6 +126,17 @@ body {
     font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
+/* Global hidden scrollbar per DESIGN.md Mục 5C & 6 — smooth wheel/trackpad scrolling without bulky native scrollbars */
+* {
+    -ms-overflow-style: none !important;
+    scrollbar-width: none !important;
+}
+*::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
 /* Custom Scrollbar Utilities */
 .scrollbar-none::-webkit-scrollbar {
     display: none; /* Safari and Chrome */

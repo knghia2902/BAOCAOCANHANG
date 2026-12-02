@@ -95,7 +95,7 @@ const aboutData = computed(() => {
 
                 <!-- Feature 3 -->
                 <div class="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-200 space-y-3">
-                    <div class="size-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center border border-amber-100 shadow-inner">
+                    <div class="size-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center border border-primary/20 shadow-inner">
                         <span class="material-symbols-outlined text-base font-black">update</span>
                     </div>
                     <h4 class="font-bold text-xs text-[#1e293b]">Tối Ưu Vận Hành</h4>

@@ -128,7 +128,7 @@ onMounted(async () => {
                                 <span class="text-xs font-bold text-[#1e293b]/50">sà lan</span>
                             </div>
                             <div class="flex flex-col items-center">
-                                <span class="text-2xl font-display font-black text-amber-600">{{ loading ? '...' : allBarges.filter(b => !b.locked).length }}</span>
+                                <span class="text-2xl font-display font-black text-primary">{{ loading ? '...' : allBarges.filter(b => !b.locked).length }}</span>
                                 <span class="text-xs font-bold text-[#1e293b]/50">đang mở</span>
                             </div>
                         </div>
@@ -180,12 +180,12 @@ onMounted(async () => {
                     to="/workspace?tab=report-inventory"
                     class="group flex flex-col items-center gap-3 p-6 bg-white/60 border border-soft-pink/10 rounded-[4rem] transition-all cursor-pointer backdrop-blur-md shadow-sm hover:shadow-md hover:scale-105 hover:border-primary/30 hover:bg-white/80"
                 >
-                    <div class="size-16 rounded-full bg-white flex items-center justify-center shadow-sm text-amber-600 transition-colors group-hover:bg-amber-600/5">
+                    <div class="size-16 rounded-full bg-white flex items-center justify-center shadow-sm text-teal-600 transition-colors group-hover:bg-teal-50">
                         <span class="material-symbols-outlined text-3xl">warehouse</span>
                     </div>
                     <div class="text-center">
                         <p class="font-bold text-lg leading-none text-[#1e293b]">Báo Cáo Tồn Kho</p>
-                        <p class="text-xs text-amber-600 font-bold mt-1 opacity-0 group-hover:opacity-100 transition-opacity uppercase tracking-tighter">Click to use ✨</p>
+                        <p class="text-xs text-teal-600 font-bold mt-1 opacity-0 group-hover:opacity-100 transition-opacity uppercase tracking-tighter">Click to use ✨</p>
                     </div>
                 </router-link>
 
@@ -289,17 +289,17 @@ onMounted(async () => {
                 </div>
 
                 <!-- Stat Card 3: Unlocked -->
-                <div class="bg-white rounded-[2rem] p-6 pb-8 text-center border border-amber-600/5 hover:-translate-y-2 transition-transform duration-300 shadow-sm hover:shadow-xl flex flex-col items-center">
-                    <div class="relative w-full aspect-[4/3] rounded-[1.5rem] overflow-hidden mb-4 flex items-center justify-center bg-amber-50">
-                        <span class="material-symbols-outlined text-amber-600 text-7xl opacity-20">lock_open</span>
+                <div class="bg-white rounded-[2rem] p-6 pb-8 text-center border border-primary/5 hover:-translate-y-2 transition-transform duration-300 shadow-sm hover:shadow-xl flex flex-col items-center">
+                    <div class="relative w-full aspect-[4/3] rounded-[1.5rem] overflow-hidden mb-4 flex items-center justify-center bg-[#f1f5f9]">
+                        <span class="material-symbols-outlined text-[#6495ed] text-7xl opacity-20">lock_open</span>
                         <div class="absolute inset-0 flex items-center justify-center">
-                            <span class="text-6xl font-black text-amber-600">{{ loading ? '...' : allBarges.filter(b => !b.locked).length }}</span>
+                            <span class="text-6xl font-black text-[#6495ed]">{{ loading ? '...' : allBarges.filter(b => !b.locked).length }}</span>
                         </div>
                     </div>
-                    <div class="inline-block px-4 py-1.5 bg-amber-50 rounded-full mb-4">
-                        <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">Đồng bộ</span>
+                    <div class="inline-block px-4 py-1.5 bg-primary/10 rounded-full mb-4">
+                        <span class="text-xs font-bold text-primary uppercase tracking-wider">Đồng bộ</span>
                     </div>
-                    <h3 class="text-2xl font-bold mb-2 text-amber-600">Đang mở khóa</h3>
+                    <h3 class="text-2xl font-bold mb-2 text-primary">Đang mở khóa</h3>
                     <p class="text-[#1e293b]/60 font-medium leading-relaxed max-w-sm mx-auto">Sà lan đang nhận đồng bộ dữ liệu từ đám mây.</p>
                 </div>
             </div>

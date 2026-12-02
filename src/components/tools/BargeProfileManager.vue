@@ -1758,7 +1758,7 @@ onUnmounted(() => {
                                     </td>
                                     <td class="px-3 py-2.5 text-center">
                                         <span v-if="item.barge.config?.khaihethong === 'Có'" class="inline-flex text-primary text-xs font-bold">Có</span>
-                                        <span v-else-if="item.barge.config?.khaihethong === 'Không'" class="inline-flex text-amber-600 text-xs font-bold">Không</span>
+                                        <span v-else-if="item.barge.config?.khaihethong === 'Không'" class="inline-flex text-slate-500 text-xs font-bold">Không</span>
                                         <span v-else-if="item.barge.config?.khaihethong" class="text-gray-700 font-bold text-xs">{{ item.barge.config.khaihethong }}</span>
                                         <span v-else class="text-gray-400 italic text-xs">-</span>
                                     </td>
@@ -2507,8 +2507,8 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <div class="p-2.5 bg-amber-50/60 border border-amber-200/60 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-amber-600 text-base shrink-0">lock</span>
+                    <div class="p-2.5 bg-primary/5 border border-primary/15 rounded-xl text-xs text-slate-700 flex items-center gap-2">
+                        <span class="material-symbols-outlined text-primary text-base shrink-0">lock</span>
                         <span>Thông tin chuyến mới (Số lệnh, Hàng hóa, Giờ cập/rời) sẽ được giữ nguyên.</span>
                     </div>
                 </div>
@@ -2535,7 +2535,7 @@ onUnmounted(() => {
         <div v-if="showEmptyProfileModal && emptyCandidateInfo" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
             <div class="relative w-full max-w-lg bg-white rounded-3xl overflow-hidden shadow-2xl p-6 flex flex-col gap-4 animate-scale-up" @click.stop>
                 <div class="flex items-center justify-between border-b border-slate-200 pb-3">
-                    <h3 class="text-sm font-black text-amber-600 uppercase tracking-wider flex items-center gap-1.5 select-none">
+                    <h3 class="text-sm font-display font-black text-primary uppercase tracking-wider flex items-center gap-1.5 select-none">
                         <span class="material-symbols-outlined text-lg">info</span>
                         Chưa có dữ liệu hồ sơ cũ
                     </h3>
@@ -2545,8 +2545,8 @@ onUnmounted(() => {
                 </div>
                 
                 <div class="space-y-3 text-xs">
-                    <div class="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl flex items-start gap-3">
-                        <span class="material-symbols-outlined text-amber-600 text-xl shrink-0 mt-0.5">notification_important</span>
+                    <div class="p-3.5 bg-rose-50/70 border border-rose-200/80 rounded-2xl flex items-start gap-3">
+                        <span class="material-symbols-outlined text-rose-600 text-xl shrink-0 mt-0.5">notification_important</span>
                         <div class="space-y-1.5">
                             <div class="font-bold text-[#1e293b]">
                                 Tìm thấy sà lan <span class="text-primary font-black uppercase text-sm">"{{ emptyCandidateInfo.barge.name }}"</span> trong hệ thống!

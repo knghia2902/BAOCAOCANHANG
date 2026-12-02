@@ -865,10 +865,10 @@ const detailTotalDiffTons = computed(() => {
 });
 
 function getWarehouseThemeBg(whId: WarehouseId): string {
-    if (whId === 'KHO 1') return 'bg-[#b4c6e7] text-[#1e293b]';
-    if (whId === 'KHO 2') return 'bg-[#c6e0b4] text-[#1e293b]';
-    if (whId === 'KHO 3') return 'bg-[#bdd7ee] text-[#1e293b]';
-    return 'bg-[#d9e1f2] text-[#1e293b]';
+    if (whId === 'KHO 1') return 'bg-primary/[0.06] text-[#1e293b]';
+    if (whId === 'KHO 2') return 'bg-teal-50/70 text-[#1e293b]';
+    if (whId === 'KHO 3') return 'bg-primary/[0.04] text-[#1e293b]';
+    return 'bg-slate-100 text-[#1e293b]';
 }
 
 function formatTons(val: number | undefined | null): string {
@@ -2181,7 +2181,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 :class="[
                                     'relative size-7 rounded-full flex items-center justify-center border transition-all active:scale-95 cursor-pointer font-display font-black text-xs',
                                     (missingCarrierCount > 0 || missingWarehouseCount > 0 || unstandardizedTickets.length > 0)
-                                        ? 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100'
+                                        ? 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100'
                                         : 'bg-teal-50 text-teal-600 border-teal-200 hover:bg-teal-100'
                                 ]"
                                 title="Xem thông tin thống kê & cảnh báo dữ liệu"
@@ -2189,7 +2189,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <span>!</span>
                                 <span
                                     v-if="missingCarrierCount > 0 || missingWarehouseCount > 0 || unstandardizedTickets.length > 0"
-                                    class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500 ring-2 ring-white"
+                                    class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-rose-500 ring-2 ring-white"
                                 ></span>
                             </button>
 
@@ -2214,7 +2214,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     v-if="missingCarrierCount > 0"
                                     class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-2"
                                 >
-                                    <span class="material-symbols-outlined text-sm text-amber-500">no_accounts</span>
+                                    <span class="material-symbols-outlined text-sm text-rose-500">no_accounts</span>
                                     <span>{{ missingCarrierCount }} xe khuyết nhà xe</span>
                                 </div>
                                 <div
@@ -2228,13 +2228,13 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     v-if="unstandardizedTickets.length > 0"
                                     type="button"
                                     @click="showInfoPopover = false; showExcludedModal = true"
-                                    class="px-2.5 py-1.5 bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-all"
+                                    class="px-2.5 py-1.5 bg-rose-50/70 hover:bg-rose-100/80 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-all"
                                 >
                                     <span class="flex items-center gap-2">
-                                        <span class="material-symbols-outlined text-sm text-amber-600">info</span>
+                                        <span class="material-symbols-outlined text-sm text-rose-600">info</span>
                                         <span>{{ unstandardizedTickets.length }} chuyến khuyết TT</span>
                                     </span>
-                                    <span class="material-symbols-outlined text-sm text-amber-600">chevron_right</span>
+                                    <span class="material-symbols-outlined text-sm text-rose-600">chevron_right</span>
                                 </button>
                             </div>
                         </div>
@@ -2324,12 +2324,12 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     <button
                                         type="button"
                                         @click="handleClearCurrentWarehouse"
-                                        class="px-3.5 py-2.5 text-left hover:bg-amber-50/70 transition-colors flex items-start gap-2.5 cursor-pointer text-[#1e293b]"
+                                        class="px-3.5 py-2.5 text-left hover:bg-rose-50/70 transition-colors flex items-start gap-2.5 cursor-pointer text-[#1e293b]"
                                     >
-                                        <span class="material-symbols-outlined text-amber-600 text-lg mt-0.5 shrink-0">delete_sweep</span>
+                                        <span class="material-symbols-outlined text-rose-600 text-lg mt-0.5 shrink-0">delete_sweep</span>
                                         <div class="flex flex-col min-w-0">
                                             <span class="text-xs font-black text-slate-800">1. Xóa kho đang thao tác</span>
-                                            <span class="text-xs font-bold text-amber-700 truncate">{{ currentOperatingWarehouseName }}</span>
+                                            <span class="text-xs font-bold text-rose-600 truncate">{{ currentOperatingWarehouseName }}</span>
                                             <span class="text-xs text-slate-400 mt-0.5">Chỉ xóa phiếu và tồn đầu kho này, kho khác giữ nguyên</span>
                                         </div>
                                     </button>
@@ -2539,7 +2539,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     v-if="portDustTicketsCount > 0"
                                     :class="[
                                         'px-1.5 py-0.2 rounded-full text-xs font-bold leading-tight',
-                                        activeSheetTab === 'PORT_DUST' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                        activeSheetTab === 'PORT_DUST' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-600 border border-rose-200'
                                     ]"
                                 >
                                     {{ portDustTicketsCount }}
@@ -2613,8 +2613,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             >
                 <table class="w-full text-left border-collapse text-xs font-bold">
                     <thead
-                        class="sticky top-0 z-10 text-[#1e293b] border-b border-slate-300"
-                        :class="activeCustomerGroup === 'KHO_123' ? getWarehouseThemeBg(activeSingleWarehouseId) : 'bg-[#d9e1f2]'"
+                        class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200"
                     >
                         <tr v-if="activeCustomerGroup === 'KHO_123'">
                             <th class="py-2.5 px-3 text-center w-36 border-r border-slate-300">Ngày<br /><span class="font-semibold text-xs">Date</span></th>
@@ -2670,7 +2669,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     {{ row.importTons > 0 ? formatKg(row.importTons) : '-' }}
                                 </template>
                             </td>
-                            <td class="py-2 px-3 text-right font-mono text-amber-700 border-r border-slate-200">
+                            <td class="py-2 px-3 text-right font-mono text-rose-600 border-r border-slate-200">
                                 {{ row.exportTons > 0 ? formatKg(row.exportTons) : '-' }}
                             </td>
                             <td class="py-2 px-3 text-right font-mono font-black text-teal-800 bg-teal-50/40 border-r border-slate-200">
@@ -2697,7 +2696,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="sticky bottom-0 bg-[#fff2cc] text-[#1e293b] font-black border-t-2 border-slate-400">
+                    <tfoot class="sticky bottom-0 bg-slate-50 text-[#1e293b] font-black border-t-2 border-slate-200">
                         <tr>
                             <td class="py-2.5 px-3 text-center border-r border-slate-300">Tổng cộng (Total)</td>
                             <td class="py-2.5 px-3 text-right font-mono border-r border-slate-300">
@@ -2781,7 +2780,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     <td class="py-1.5 px-2 text-right font-mono text-primary border-r border-slate-200">
                                         {{ r.importTons > 0 ? formatKg(r.importTons) : '-' }}
                                     </td>
-                                    <td class="py-1.5 px-2 text-right font-mono text-amber-700 border-r border-slate-200">
+                                    <td class="py-1.5 px-2 text-right font-mono text-rose-600 border-r border-slate-200">
                                         {{ r.exportTons > 0 ? formatKg(r.exportTons) : '-' }}
                                     </td>
                                     <td class="py-1.5 px-2 text-right font-mono font-black text-teal-800 bg-teal-50/30 border-r border-slate-200">
@@ -2798,7 +2797,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     </td>
                                 </tr>
                             </tbody>
-                            <tfoot class="bg-[#fff2cc] font-black border-t border-slate-300">
+                            <tfoot class="bg-slate-50 font-black border-t border-slate-200">
                                 <tr>
                                     <td class="py-2 px-2 text-center border-r border-slate-300">TỔNG CỘNG</td>
                                     <td class="py-2 px-2 text-right font-mono border-r border-slate-300">
@@ -2825,7 +2824,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             >
                 <!-- KHO 1-2-3 (GỖ BÌNH ĐỊNH) 18-COLUMN IMPORT TABLE -->
                 <table v-if="activeCustomerGroup === 'KHO_123'" class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
-                    <thead class="sticky top-0 z-10 bg-[#92d050] text-[#1e293b] border-b border-slate-300">
+                    <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
                         <tr>
                             <th class="py-2.5 px-2 text-center w-12 border-r border-slate-300">STT<br /><span class="font-semibold text-xs">(No)</span></th>
                             <th class="py-2.5 px-2 text-center border-r border-slate-300">Ngày nhập<br /><span class="font-semibold text-xs">Date</span></th>
@@ -2945,7 +2944,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="sticky bottom-0 bg-[#92d050] border-t-2 border-slate-300 font-black text-[#1e293b]">
+                    <tfoot class="sticky bottom-0 bg-slate-50 border-t-2 border-slate-200 font-black text-[#1e293b]">
                         <tr>
                             <td colspan="4" class="py-2.5 px-2 text-center border-r border-slate-300">
                                 Tổng cộng (Total): {{ filteredDetailTickets.length }} chuyến
@@ -2965,7 +2964,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
 
                 <!-- KHO 4 (EASTWOOD) ORIGINAL 15-COLUMN IMPORT TABLE -->
                 <table v-else class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
-                    <thead class="sticky top-0 z-10 bg-[#c6e0b4] text-[#1e293b] border-b border-slate-300">
+                    <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
                         <tr>
                             <th class="py-2.5 px-2 text-center w-12 border-r border-slate-300">STT<br /><span class="font-semibold text-xs">(No)</span></th>
                             <th class="py-2.5 px-2 text-center border-r border-slate-300">Ngày nhập<br /><span class="font-semibold text-xs">Date</span></th>
@@ -3060,7 +3059,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="sticky bottom-0 bg-[#c6e0b4] border-t-2 border-slate-300 font-black text-[#1e293b]">
+                    <tfoot class="sticky bottom-0 bg-slate-50 border-t-2 border-slate-200 font-black text-[#1e293b]">
                         <tr>
                             <td colspan="4" class="py-2.5 px-2 text-center border-r border-slate-300">
                                 Tổng cộng (Total): {{ filteredDetailTickets.length }} chuyến
@@ -3105,7 +3104,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                 <div class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white">
                     <!-- KHO 1-2-3 (GỖ BÌNH ĐỊNH) 14-COLUMN EXPORT TABLE -->
                     <table v-if="activeCustomerGroup === 'KHO_123'" class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
-                        <thead class="sticky top-0 z-10 bg-[#92d050] text-[#1e293b] border-b border-slate-300">
+                        <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
                             <tr>
                                 <th class="py-2.5 px-2 text-center w-12 border-r border-slate-300">STT<br /><span class="font-semibold text-xs">(No)</span></th>
                                 <th class="py-2.5 px-2 text-center border-r border-slate-300">Ngày xuất<br /><span class="font-semibold text-xs">(Date)</span></th>
@@ -3136,7 +3135,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <td class="py-2 px-2 font-mono font-black">{{ t.vehiclePlate }}</td>
                                 <td class="py-2 px-2 text-right font-mono text-slate-600">{{ formatKg(t.grossWeight) }}</td>
                                 <td class="py-2 px-2 text-right font-mono text-slate-600">{{ formatKg(t.tareWeight) }}</td>
-                                <td class="py-2 px-2 text-right font-mono text-amber-700 font-black">{{ formatKg(t.netWeight) }}</td>
+                                <td class="py-2 px-2 text-right font-mono text-rose-600 font-black">{{ formatKg(t.netWeight) }}</td>
                                 <td class="py-2 px-2 text-center text-slate-600">Xuất</td>
                                 <td class="py-2 px-2 text-center">{{ t.sourceOrRemark || `Kho ${activeSingleWarehouseId.replace('KHO ', '')}` }}</td>
                                 <td class="py-2 px-2 text-center font-mono text-slate-500">{{ t.weighInTime || '-' }}</td>
@@ -3190,14 +3189,14 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 </td>
                             </tr>
                         </tbody>
-                        <tfoot class="sticky bottom-0 bg-[#d9d9d9] border-t-2 border-slate-300 font-black text-[#1e293b]">
+                        <tfoot class="sticky bottom-0 bg-slate-50 border-t-2 border-slate-200 font-black text-[#1e293b]">
                             <tr>
                                 <td colspan="4" class="py-2.5 px-2 text-center border-r border-slate-300">
                                     TỔNG CỘNG: {{ filteredDetailTickets.length }} chuyến
                                 </td>
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalGrossTons) }}</td>
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalTareTons) }}</td>
-                                <td class="py-2.5 px-2 text-right font-mono text-amber-800 border-r border-slate-300">{{ formatKg(detailTotalTons) }}</td>
+                                <td class="py-2.5 px-2 text-right font-mono text-rose-700 border-r border-slate-300">{{ formatKg(detailTotalTons) }}</td>
                                 <td colspan="8" class="py-2.5 px-2"></td>
                             </tr>
                         </tfoot>
@@ -3205,7 +3204,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
 
                     <!-- KHO 4 (EASTWOOD) ORIGINAL 15-COLUMN EXPORT TABLE -->
                     <table v-else class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
-                        <thead class="sticky top-0 z-10 bg-[#d8e4bc] text-[#1e293b] border-b border-slate-300">
+                        <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
                             <tr>
                                 <th class="py-2.5 px-2 text-center w-12 border-r border-slate-300">STT<br /><span class="font-semibold text-xs">(No)</span></th>
                                 <th class="py-2.5 px-2 text-center border-r border-slate-300">Ngày xuất<br /><span class="font-semibold text-xs">(Date)</span></th>
@@ -3236,7 +3235,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <td class="py-2 px-2 font-mono font-black">{{ t.vehiclePlate }}</td>
                                 <td class="py-2 px-2 text-right font-mono text-slate-600">{{ formatKg(t.grossWeight) }}</td>
                                 <td class="py-2 px-2 text-right font-mono text-slate-600">{{ formatKg(t.tareWeight) }}</td>
-                                <td class="py-2 px-2 text-right font-mono text-amber-700 font-black">{{ formatKg(t.netWeight) }}</td>
+                                <td class="py-2 px-2 text-right font-mono text-rose-600 font-black">{{ formatKg(t.netWeight) }}</td>
                                 <td class="py-2 px-2 text-center text-slate-600">Xuất</td>
                                 <td class="py-2 px-2 text-center">{{ t.sourceOrRemark || `Kho ${(t.warehouseId || '').replace('KHO ', '')}` }}</td>
                                 <td class="py-2 px-2 text-center font-mono text-slate-500">{{ t.weighInTime || '-' }}</td>
@@ -3290,14 +3289,14 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 </td>
                             </tr>
                         </tbody>
-                        <tfoot class="sticky bottom-0 bg-[#d8e4bc] border-t-2 border-slate-300 font-black text-[#1e293b]">
+                        <tfoot class="sticky bottom-0 bg-slate-50 border-t-2 border-slate-200 font-black text-[#1e293b]">
                             <tr>
                                 <td colspan="4" class="py-2.5 px-2 text-center border-r border-slate-300">
                                     TỔNG CỘNG: {{ filteredDetailTickets.length }} chuyến
                                 </td>
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalGrossTons) }}</td>
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalTareTons) }}</td>
-                                <td class="py-2.5 px-2 text-right font-mono text-amber-800 border-r border-slate-300">{{ formatKg(detailTotalTons) }}</td>
+                                <td class="py-2.5 px-2 text-right font-mono text-rose-700 border-r border-slate-300">{{ formatKg(detailTotalTons) }}</td>
                                 <td colspan="8" class="py-2.5 px-2"></td>
                             </tr>
                         </tfoot>
@@ -3312,7 +3311,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             >
                 <!-- KHO 1-2-3 (GỖ BÌNH ĐỊNH) 19-COLUMN XÁ THẲNG TABLE -->
                 <table v-if="activeCustomerGroup === 'KHO_123'" class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
-                    <thead class="sticky top-0 z-10 bg-[#92d050] text-[#1e293b] border-b border-slate-300">
+                    <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
                         <tr>
                             <th class="py-2.5 px-2 text-center w-12 border-r border-slate-300">STT<br /><span class="font-semibold text-xs">(No)</span></th>
                             <th class="py-2.5 px-2 text-center border-r border-slate-300">Số phiếu<br /><span class="font-semibold text-xs">(Serial)</span></th>
@@ -3442,7 +3441,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="sticky bottom-0 bg-[#d9d9d9] border-t-2 border-slate-300 font-black text-[#1e293b]">
+                    <tfoot class="sticky bottom-0 bg-slate-50 border-t-2 border-slate-200 font-black text-[#1e293b]">
                         <tr>
                             <td colspan="4" class="py-2.5 px-2 text-center border-r border-slate-300">
                                 TỔNG CỘNG: {{ filteredDetailTickets.length }} chuyến
@@ -3462,7 +3461,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
 
                 <!-- KHO 4 (EASTWOOD) ORIGINAL 15-COLUMN XÁ THẲNG TABLE -->
                 <table v-else class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
-                    <thead class="sticky top-0 z-10 bg-[#fff2cc] text-[#1e293b] border-b border-slate-300">
+                    <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
                         <tr>
                             <th class="py-2.5 px-2 text-center w-12 border-r border-slate-300">STT<br /><span class="font-semibold text-xs">(No)</span></th>
                             <th class="py-2.5 px-2 text-center border-r border-slate-300">Ngày nhập<br /><span class="font-semibold text-xs">Date</span></th>
@@ -3518,7 +3517,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     class="w-28 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
                                 />
                             </td>
-                            <td class="py-2 px-2 font-semibold text-amber-800">
+                            <td class="py-2 px-2 font-semibold text-primary">
                                 <input
                                     v-model="t.sourceOrRemark"
                                     type="text"
@@ -3558,7 +3557,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="sticky bottom-0 bg-[#fff2cc] border-t-2 border-slate-300 font-black text-[#1e293b]">
+                    <tfoot class="sticky bottom-0 bg-slate-50 border-t-2 border-slate-200 font-black text-[#1e293b]">
                         <tr>
                             <td colspan="4" class="py-2.5 px-2 text-center border-r border-slate-300">
                                 Tổng cộng (Total): {{ filteredDetailTickets.length }} chuyến
@@ -4193,7 +4192,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                 <!-- Modal Header -->
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
                     <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined text-amber-500 text-2xl">info</span>
+                        <span class="material-symbols-outlined text-primary text-2xl">info</span>
                         <div>
                             <h3 class="text-xl font-display font-black text-[#1e293b]">
                                 Danh Sách Chuyến Khuyết Thông Tin
@@ -4289,7 +4288,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                         :class="[
                                             'px-2 py-0.5 rounded-lg text-xs font-black',
                                             t.flowType === 'IMPORT' ? 'bg-teal-50 text-teal-700' :
-                                            t.flowType === 'EXPORT' ? 'bg-amber-50 text-amber-700' :
+                                            t.flowType === 'EXPORT' ? 'bg-rose-50 text-rose-600' :
                                             'bg-primary/10 text-primary'
                                         ]"
                                     >
@@ -4303,7 +4302,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 </td>
                                 <td class="px-3 py-2 font-medium text-xs text-slate-600">
                                     <span class="inline-flex items-center gap-1">
-                                        <span class="size-1.5 rounded-full bg-amber-400"></span>
+                                        <span class="size-1.5 rounded-full bg-rose-500"></span>
                                         <span>Ghi nhận báo cáo (cột khuyết để trống)</span>
                                     </span>
                                 </td>

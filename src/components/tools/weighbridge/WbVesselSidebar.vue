@@ -98,7 +98,7 @@ const filteredVessels = computed(() => {
                     <span 
                         :class="[
                             'text-xs px-1.5 py-0.5 rounded font-bold uppercase tracking-wider shrink-0',
-                            vessel.status === 'done' ? 'bg-teal-50 text-teal-600' : 'bg-amber-50 text-amber-600'
+                            vessel.status === 'done' ? 'bg-teal-50 text-teal-600' : 'bg-primary/10 text-primary'
                         ]"
                     >
                         {{ vessel.status === 'done' ? 'Xong' : 'Đang làm' }}

@@ -241,10 +241,10 @@ watch(
             <!-- Right: Demo Sandbox Badge (only in demo mode) -->
             <div v-if="authStore.isDemoMode" class="flex items-center gap-3 shrink-0">
                 <div
-                    class="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shrink-0 shadow-xs"
+                    class="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 flex items-center gap-1 shrink-0 shadow-xs"
                     title="Đang ở chế độ Thử Nghiệm Sandbox - Không ảnh hưởng dữ liệu thật"
                 >
-                    <span class="material-symbols-outlined text-sm text-amber-600">science</span>
+                    <span class="material-symbols-outlined text-sm text-primary">science</span>
                     <span class="hidden sm:inline">Sandbox Test</span>
                 </div>
             </div>
@@ -260,7 +260,7 @@ watch(
             />
 
             <!-- Right Active Tool / Category View -->
-            <main class="flex-1 flex flex-col min-w-0 h-full overflow-y-auto custom-workspace-scroll">
+            <main class="flex-1 flex flex-col min-w-0 h-full overflow-y-auto scrollbar-none">
                 <KeepAlive v-if="hasAccessibleTab && activeComponent" :max="12">
                     <component
                         :is="activeComponent"
@@ -300,17 +300,3 @@ watch(
         </div>
     </div>
 </template>
-
-<style scoped>
-.custom-workspace-scroll::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-}
-.custom-workspace-scroll::-webkit-scrollbar-thumb {
-    background: rgba(74, 120, 194, 0.25);
-    border-radius: 9999px;
-}
-.custom-workspace-scroll::-webkit-scrollbar-thumb:hover {
-    background: rgba(74, 120, 194, 0.45);
-}
-</style>

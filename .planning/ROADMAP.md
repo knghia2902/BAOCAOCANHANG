@@ -298,14 +298,16 @@ Plans:
 **Goal:** Chuẩn hóa đồng bộ toàn bộ giao diện web theo 6 quy chuẩn trong `DESIGN.md` (Playful Pastel Blue & Slate): sửa cấu hình gốc `tailwind.config.js` / `style.css` / `index.html` (`borderRadius`, `.shadow-soft`, chỉ 2 font `Space Grotesk` & `Quicksand`), loại bỏ tàn dư màu hồng/tím/lạc tông và class lỗi (`bg-gray-55`, `border-gray-150`), nâng toàn bộ chữ `< 12px` lên tối thiểu `text-xs`, chuẩn hóa nút Puffy / Toolbar `h-7` / Tab Switcher `h-8`, bổ sung `sticky top-0 z-10` cho các bảng dữ liệu và sửa lỗi font tiếng Việt (mojibake) ở các component con `weighbridge/`.
 **Requirements**: DESIGN-01, DESIGN-02, DESIGN-03, DESIGN-04
 **Depends on:** Phase 24
-**Plans:** 4 plans
+**Plans:** 6/6 plans complete
 
 Plans:
 
-- [ ] 25-01 (Wave 1): Chuẩn hóa cấu hình gốc (`tailwind.config.js`, `style.css`, `index.html`), Shell (`App.vue`, `UnifiedWorkspaceView`, `WorkspaceTreeSidebar`) và toàn bộ Views chính (`HomeView`, `LoginView`, `ChangePasswordView`, `AdminView`, `AboutView`, `DocumentsView`).
-- [ ] 25-02 (Wave 2): Chuẩn hóa Báo Cáo Tồn Kho (`WarehouseInventoryManager`), Báo Cáo Lô Hàng (`WeighbridgePrinter`), 7 sub-component `weighbridge/` (gồm sửa mojibake tiếng Việt), 3 component `settlement/` và tinh chỉnh `VesselSourceManager`, `WeighbridgeDataImporter`.
-- [ ] 25-03 (Wave 2): Chuẩn hóa Phân Bổ (`SingleBargeAllocator`, `CargoAllocator`), Hồ Sơ Phương Tiện (`BargeProfileManager`), Biên Bản (`BargeMinutes`) và Lịch Sử Cân Kho/Cont (`WeighbridgeOtherManager`).
-- [ ] 25-04 (Wave 2): Chuẩn hóa Danh Mục Dùng Chung (`MasterCategoryManager`, `VehicleManager`, `GoodsManager`), bộ Tiện Ích (`FormatConverter`, `ExcelMerger`, `PdfOcrTools`) và `ToolLayout.vue`.
+- [x] 25-01 (Wave 1): Chuẩn hóa cấu hình gốc (`tailwind.config.js`, `style.css`, `index.html`), Shell (`App.vue`, `UnifiedWorkspaceView`, `WorkspaceTreeSidebar`) và toàn bộ Views chính (`HomeView`, `LoginView`, `ChangePasswordView`, `AdminView`, `AboutView`, `DocumentsView`).
+- [x] 25-02 (Wave 2): Chuẩn hóa Báo Cáo Tồn Kho (`WarehouseInventoryManager`), Báo Cáo Lô Hàng (`WeighbridgePrinter`), 7 sub-component `weighbridge/` (gồm sửa mojibake tiếng Việt), 3 component `settlement/` và tinh chỉnh `VesselSourceManager`, `WeighbridgeDataImporter`.
+- [x] 25-03 (Wave 2): Chuẩn hóa Phân Bổ (`SingleBargeAllocator`, `CargoAllocator`), Hồ Sơ Phương Tiện (`BargeProfileManager`), Biên Bản (`BargeMinutes`) và Lịch Sử Cân Kho/Cont (`WeighbridgeOtherManager`).
+- [x] 25-04 (Wave 2): Chuẩn hóa Danh Mục Dùng Chung (`MasterCategoryManager`, `VehicleManager`, `GoodsManager`), bộ Tiện Ích (`FormatConverter`, `ExcelMerger`, `PdfOcrTools`) và `ToolLayout.vue`.
+- [x] 25-05 (Wave 1 UAT Closure): Đóng 4 phản hồi UAT Wave 1 (`HomeView`, `LoginView`, `AdminView`, `UnifiedWorkspaceView`) & đồng bộ `DESIGN.md`.
+- [x] 25-06 (Wave 2 UAT Closure): Đóng 3 nhóm phản hồi UAT Wave 2 (`WarehouseInventoryManager` bảng Web dịu mắt, `SingleBargeAllocator` & Modal Chỉnh sửa phiếu cân, kéo dài khung Danh mục dùng chung và xóa toàn bộ màu cam `amber`/`orange` ngoài `DESIGN.md`).
 
 ### Phase 26: Khởi tạo Tồn đầu Bãi Container Eastwood (Baseline Excel/CSV 1 cột & Mốc 26/11/2026)
 

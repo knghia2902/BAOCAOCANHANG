@@ -480,7 +480,7 @@ onMounted(() => {
                         <span>SƠ ĐỒ TRỰC QUAN KHO CẢNG NGUYÊN NGỌC</span>
                         <span
                             v-if="isEditing"
-                            class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-800 border border-amber-300"
+                            class="px-2.5 py-0.5 rounded-full text-xs font-black bg-primary/10 text-primary border border-primary/20"
                         >
                             ĐANG CHỈNH SỬA (KÉO THẢ ĐỈNH ĐA GIÁC)
                         </span>

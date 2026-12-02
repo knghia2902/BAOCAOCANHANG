@@ -3553,22 +3553,22 @@ async function compileAndDownload() {
                 <!-- Dialog Header -->
                 <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
                     <div>
-                        <h3 class="text-sm font-black text-[#1e293b] flex items-center gap-1.5">
-                            <span class="material-symbols-outlined text-primary text-base">receipt_long</span>
+                        <h3 class="text-xl font-display font-black text-[#1e293b] flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-primary text-lg">receipt_long</span>
                             {{ editingTicket ? 'Chỉnh sửa phiếu cân' : 'Thêm phiếu cân thủ công' }}
                         </h3>
-                        <p class="text-xs text-gray-400">Nhập thông tin chi tiết của xe cân thực tế</p>
+                        <p class="text-xs text-slate-500 font-semibold">Nhập thông tin chi tiết của xe cân thực tế</p>
                     </div>
                     <button 
                         @click="showTicketDialog = false"
-                        class="size-8 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 flex items-center justify-center transition-all"
+                        class="size-10 bg-[#f1f5f9] rounded-full flex items-center justify-center text-gray-400 hover:text-red-400 hover:scale-105 active:scale-95 transition-all"
                     >
                         <span class="material-symbols-outlined text-base">close</span>
                     </button>
                 </div>
                 
                 <!-- Dialog Body -->
-                <div class="p-5 flex flex-col gap-4 overflow-y-auto max-h-[75vh]">
+                <div class="p-5 flex flex-col gap-4 overflow-y-auto scrollbar-none max-h-[75vh]">
                     <div class="grid grid-cols-2 gap-4">
                         <!-- Plate Number -->
                         <div class="flex flex-col gap-1.5">
@@ -3697,7 +3697,7 @@ async function compileAndDownload() {
                             <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Hình thức</label>
                             <select 
                                 v-model="dialogTicket.direction" 
-                                class="px-3.5 py-2.5 rounded-[12px] border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary bg-white cursor-pointer"
+                                class="px-3.5 py-2.5 rounded-2xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary bg-white cursor-pointer"
                             >
                                 <option value="XUẤT KHẨU">XUẤT KHẨU</option>
                                 <option value="NHẬP KHẨU">NHẬP KHẨU</option>
@@ -3705,25 +3705,25 @@ async function compileAndDownload() {
                             </select>
                         </div>
 
-                        <!-- Customer -->
-                        <div class="flex flex-col gap-1.5">
-                            <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Khách hàng</label>
-                            <input 
-                                v-model="dialogTicket.customer" 
-                                type="text" 
-                                placeholder="Tên khách hàng..." 
-                                class="px-3.5 py-2.5 rounded-[12px] border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
-                            >
-                        </div>
-
-                        <!-- Order Number (Số lệnh) -->
+                        <!-- Order Number (Số lệnh - cạnh Hình thức) -->
                         <div class="flex flex-col gap-1.5">
                             <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Số lệnh xuất / nhận</label>
                             <input 
                                 v-model="dialogTicket.orderNo" 
                                 type="text" 
                                 placeholder="Ví dụ: L12345..." 
-                                class="px-3.5 py-2.5 rounded-[12px] border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
+                                class="px-3.5 py-2.5 rounded-2xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
+                            >
+                        </div>
+
+                        <!-- Customer (Full width col-span-2) -->
+                        <div class="flex flex-col gap-1.5 col-span-2">
+                            <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Khách hàng</label>
+                            <input 
+                                v-model="dialogTicket.customer" 
+                                type="text" 
+                                placeholder="Tên khách hàng..." 
+                                class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-primary"
                             >
                         </div>
 
@@ -3924,8 +3924,8 @@ async function compileAndDownload() {
                         <div 
                             class="size-10 rounded-full flex items-center justify-center"
                             :class="[
-                                confirmDialog.type === 'danger' ? 'bg-red-50 text-red-600' :
-                                confirmDialog.type === 'warning' ? 'bg-amber-50 text-amber-600' :
+                                confirmDialog.type === 'danger' ? 'bg-rose-50 text-rose-600' :
+                                confirmDialog.type === 'warning' ? 'bg-rose-50 text-rose-600' :
                                 confirmDialog.type === 'success' ? 'bg-teal-50 text-teal-600' :
                                 'bg-primary/10 text-primary'
                             ]"
@@ -3939,13 +3939,13 @@ async function compileAndDownload() {
                                 }}
                             </span>
                         </div>
-                        <h3 class="text-sm font-black text-gray-900 leading-tight">
+                        <h3 class="text-xl font-display font-black text-[#1e293b] leading-tight">
                             {{ confirmDialog.title }}
                         </h3>
                     </div>
                     
                     <!-- Message Content -->
-                    <div class="text-xs font-semibold text-gray-700 leading-relaxed whitespace-pre-wrap max-h-[300px] overflow-y-auto pr-1">
+                    <div class="text-xs font-semibold text-gray-700 leading-relaxed whitespace-pre-wrap max-h-[300px] overflow-y-auto scrollbar-none pr-1">
                         {{ confirmDialog.message }}
                     </div>
                     
@@ -3953,18 +3953,18 @@ async function compileAndDownload() {
                     <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-50">
                         <button 
                             @click="handleConfirmCancel"
-                            class="h-9 px-4 rounded-[12px] text-xs font-bold text-gray-500 hover:bg-gray-50 active:scale-95 transition-all border border-gray-100"
+                            class="h-9 px-4 rounded-2xl text-xs font-bold text-gray-500 hover:bg-gray-50 active:scale-95 transition-all border border-gray-200"
                         >
                             {{ confirmDialog.cancelText }}
                         </button>
                         <button 
                             @click="handleConfirmOk"
-                            class="h-9 px-4 rounded-[12px] text-xs font-bold text-white active:scale-95 transition-all"
+                            class="h-9 px-4 rounded-2xl text-xs font-bold text-white active:scale-95 transition-all"
                             :class="[
-                                confirmDialog.type === 'danger' ? 'bg-red-600 hover:bg-red-700' :
-                                confirmDialog.type === 'warning' ? 'bg-amber-500 hover:bg-amber-600' :
+                                confirmDialog.type === 'danger' ? 'bg-rose-600 hover:bg-rose-700' :
+                                confirmDialog.type === 'warning' ? 'bg-rose-600 hover:bg-rose-700' :
                                 confirmDialog.type === 'success' ? 'bg-teal-600 hover:bg-teal-700' :
-                                'bg-primary hover:bg-primary/95'
+                                'bg-primary hover:bg-[#3b5e9c]'
                             ]"
                         >
                             {{ confirmDialog.okText }}
