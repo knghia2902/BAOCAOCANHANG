@@ -446,9 +446,14 @@ export function computeContainerStatuses(
         if (status === 'EMPTY_YARD' && !dtHa && !isBaselineContainerEvent(latestLoad)) {
             hasWarning = true;
             warningText = 'Đã Load nhưng chưa có phiếu Hạ Cont';
-        } else if (status === 'RETURNED' && dtHa && (!dtLoad || dtLoad < dtHa) && !isBaselineContainerEvent(latestTra)) {
-            hasWarning = true;
-            warningText = 'Trả cont rỗng khi chưa ghi nhận Load Cont';
+        } else if (status === 'RETURNED' && !isBaselineContainerEvent(latestTra)) {
+            if (!dtHa && !dtLoad) {
+                hasWarning = true;
+                warningText = 'Trả cont rỗng chưa có lịch sử trên bãi';
+            } else if (dtHa && (!dtLoad || dtLoad < dtHa)) {
+                hasWarning = true;
+                warningText = 'Trả cont rỗng khi chưa ghi nhận Load Cont';
+            }
         }
 
         const latestBoard =
@@ -691,6 +696,154 @@ export function formatEventDatetimeDisplay(isoDt: string | undefined | null): st
     const parts = isoDt.split('T');
     if (parts.length < 2) return formatIsoToDmy(isoDt);
     return `${formatIsoToDmy(parts[0]!)} ${parts[1]!.slice(0, 8)}`;
+}
+
+export interface UnknownContainerSuggestion {
+    containerNo: string;
+    status: EastwoodContainerStatus;
+    statusLabel: string;
+    distance: number;
+}
+
+export interface UnknownContainerReviewItem {
+    eventIndex: number;
+    originalContainerNo: string;
+    editedContainerNo: string;
+    flowType: EastwoodContainerFlowType;
+    soPhieu: string;
+    plateNumber: string;
+    actualDate: string;
+    suggestions: UnknownContainerSuggestion[];
+}
+
+function levenshteinDistanceBounded(a: string, b: string, maxDist = 2): number {
+    if (a === b) return 0;
+    const lenA = a.length;
+    const lenB = b.length;
+    if (Math.abs(lenA - lenB) > maxDist) return maxDist + 1;
+
+    let prev = new Array<number>(lenB + 1);
+    let curr = new Array<number>(lenB + 1);
+    for (let j = 0; j <= lenB; j++) prev[j] = j;
+
+    for (let i = 1; i <= lenA; i++) {
+        curr[0] = i;
+        let rowMin = i;
+        const chA = a.charCodeAt(i - 1);
+        for (let j = 1; j <= lenB; j++) {
+            const cost = chA === b.charCodeAt(j - 1) ? 0 : 1;
+            const val = Math.min(
+                prev[j]! + 1,
+                curr[j - 1]! + 1,
+                prev[j - 1]! + cost
+            );
+            curr[j] = val;
+            if (val < rowMin) rowMin = val;
+        }
+        if (rowMin > maxDist) return maxDist + 1;
+        const tmp = prev;
+        prev = curr;
+        curr = tmp;
+    }
+    return prev[lenB]!;
+}
+
+/**
+ * Find incoming container events whose containerNo does not exist in existingEvents yet,
+ * and attach up to 3 fuzzy suggestions (edit distance <= 2) prioritized by expected yard status.
+ */
+export function findUnknownContainerEvents(
+    incomingEvents: EastwoodContainerEvent[],
+    existingEvents: EastwoodContainerEvent[]
+): UnknownContainerReviewItem[] {
+    if (!incomingEvents || incomingEvents.length === 0) return [];
+    if (!existingEvents || existingEvents.length === 0) return [];
+
+    const { rows: knownRows } = computeContainerStatuses(existingEvents);
+    if (knownRows.length === 0) return [];
+
+    const knownSet = new Set<string>(knownRows.map(r => normalizeContainerToken(r.containerNo)));
+    const expectedStatusByFlow: Record<EastwoodContainerFlowType, EastwoodContainerStatus> = {
+        HA_CONT: 'RETURNED',
+        LOAD_CONT: 'LOADED',
+        TRA_CONT: 'EMPTY_YARD'
+    };
+
+    const items: UnknownContainerReviewItem[] = [];
+    incomingEvents.forEach((ev, idx) => {
+        const contNo = normalizeContainerToken(ev.containerNo);
+        if (!contNo || knownSet.has(contNo)) return;
+
+        const preferredStatus = expectedStatusByFlow[ev.flowType];
+        const candidates: UnknownContainerSuggestion[] = [];
+        for (const kr of knownRows) {
+            const dist = levenshteinDistanceBounded(contNo, kr.containerNo, 2);
+            if (dist <= 2) {
+                candidates.push({
+                    containerNo: kr.containerNo,
+                    status: kr.status,
+                    statusLabel: kr.statusLabel,
+                    distance: dist
+                });
+            }
+        }
+        candidates.sort((a, b) => {
+            if (a.distance !== b.distance) return a.distance - b.distance;
+            const aPref = a.status === preferredStatus ? 0 : 1;
+            const bPref = b.status === preferredStatus ? 0 : 1;
+            if (aPref !== bPref) return aPref - bPref;
+            return a.containerNo.localeCompare(b.containerNo);
+        });
+
+        items.push({
+            eventIndex: idx,
+            originalContainerNo: contNo,
+            editedContainerNo: contNo,
+            flowType: ev.flowType,
+            soPhieu: ev.soPhieu || '',
+            plateNumber: ev.plateNumber || '',
+            actualDate: ev.actualDate || '',
+            suggestions: candidates.slice(0, 3)
+        });
+    });
+
+    return items;
+}
+
+/**
+ * Apply inline container number edits from the UnknownContainerReviewModal back onto the incoming events,
+ * updating containerNo, rawNote, and rebuilding deterministic event IDs.
+ */
+export function applyContainerNumberFixes(
+    events: EastwoodContainerEvent[],
+    editedByIndex: Record<number, string>
+): EastwoodContainerEvent[] {
+    return events.map((ev, idx) => {
+        const rawNext = editedByIndex[idx];
+        if (!rawNext) return ev;
+        const nextCont = normalizeContainerToken(rawNext);
+        if (!nextCont || nextCont === normalizeContainerToken(ev.containerNo)) return ev;
+
+        const oldCont = normalizeContainerToken(ev.containerNo);
+        const nextId = buildEventId(
+            ev.flowType,
+            ev.soPhieu,
+            nextCont,
+            ev.actualDate,
+            ev.weighOutTime,
+            ev.plateNumber
+        );
+        const nextRawNote = ev.rawNote
+            ? ev.rawNote.replace(new RegExp(oldCont, 'gi'), nextCont)
+            : nextCont;
+
+        return {
+            ...ev,
+            id: nextId,
+            containerNo: nextCont,
+            rawNote: nextRawNote
+        };
+    });
 }
 
 export const EastwoodContainerService = {

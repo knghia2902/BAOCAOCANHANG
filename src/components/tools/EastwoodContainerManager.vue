@@ -9,8 +9,12 @@ import {
     computeContainerDailyReport,
     formatEventDatetimeDisplay,
     isBaselineContainerEvent,
-    buildBaselineContainerEvents
+    buildBaselineContainerEvents,
+    findUnknownContainerEvents,
+    applyContainerNumberFixes,
+    type UnknownContainerReviewItem
 } from '@/services/excel/EastwoodContainerService';
+import UnknownContainerReviewModal from './UnknownContainerReviewModal.vue';
 import {
     parseWeighbridgeFile,
     formatIsoToDmy
@@ -67,6 +71,35 @@ const baselineDuplicateCount = ref(0);
 const baselineIgnoredCount = ref(0);
 const parsingBaseline = ref(false);
 const savingBaseline = ref(false);
+
+// Unknown Container inline-fix modal state
+const showUnknownContModal = ref(false);
+const unknownContItems = ref<UnknownContainerReviewItem[]>([]);
+let unknownContResolver: ((editedMap: Record<number, string> | null) => void) | null = null;
+
+function promptUnknownContainers(items: UnknownContainerReviewItem[]): Promise<Record<number, string> | null> {
+    return new Promise((resolve) => {
+        unknownContItems.value = items;
+        showUnknownContModal.value = true;
+        unknownContResolver = resolve;
+    });
+}
+
+function handleUnknownContConfirm(editedMap: Record<number, string>) {
+    showUnknownContModal.value = false;
+    if (unknownContResolver) {
+        unknownContResolver(editedMap);
+        unknownContResolver = null;
+    }
+}
+
+function handleUnknownContCancel() {
+    showUnknownContModal.value = false;
+    if (unknownContResolver) {
+        unknownContResolver(null);
+        unknownContResolver = null;
+    }
+}
 
 const baselineEventCount = computed(() => events.value.filter(isBaselineContainerEvent).length);
 
@@ -249,15 +282,30 @@ async function handleScaleFilesSelected(e: Event) {
             addToast('Không tìm thấy phiếu Container nào của Eastwood trong tệp vừa chọn.', 'info');
             return;
         }
-        const res = await EastwoodContainerService.saveEventsBulk(extracted);
+        let finalEvents = extracted;
+        const unknownItems = findUnknownContainerEvents(extracted, events.value);
+        if (unknownItems.length > 0) {
+            const editedMap = await promptUnknownContainers(unknownItems);
+            if (editedMap !== null) {
+                finalEvents = applyContainerNumberFixes(extracted, editedMap);
+            } else {
+                const unknownIdxSet = new Set(unknownItems.map(u => u.eventIndex));
+                finalEvents = extracted.filter((_, idx) => !unknownIdxSet.has(idx));
+            }
+        }
+        if (finalEvents.length === 0) {
+            addToast('Đã hủy nạp các container lạ.', 'info');
+            return;
+        }
+        const res = await EastwoodContainerService.saveEventsBulk(finalEvents);
         await loadEvents();
         syncChannel.postMessage({ type: 'eastwood_containers_updated' });
 
-        const ha = extracted.filter(x => x.flowType === 'HA_CONT').length;
-        const ld = extracted.filter(x => x.flowType === 'LOAD_CONT').length;
-        const tr = extracted.filter(x => x.flowType === 'TRA_CONT').length;
+        const ha = finalEvents.filter(x => x.flowType === 'HA_CONT').length;
+        const ld = finalEvents.filter(x => x.flowType === 'LOAD_CONT').length;
+        const tr = finalEvents.filter(x => x.flowType === 'TRA_CONT').length;
         addToast(
-            `Đã nạp ${extracted.length} container Eastwood (Hạ: ${ha}, Load: ${ld}, Trả rỗng: ${tr} • +${res.added} mới, ${res.updated} cập nhật)`,
+            `Đã nạp ${finalEvents.length} container Eastwood (Hạ: ${ha}, Load: ${ld}, Trả rỗng: ${tr} • +${res.added} mới, ${res.updated} cập nhật)`,
             res.cloudError ? 'info' : 'success'
         );
     } catch (err: any) {
@@ -1106,6 +1154,14 @@ onMounted(() => {
                 </div>
             </div>
         </div>
+
+        <!-- Unknown Container Review Modal -->
+        <UnknownContainerReviewModal
+            :show="showUnknownContModal"
+            :items="unknownContItems"
+            @confirm="handleUnknownContConfirm"
+            @cancel="handleUnknownContCancel"
+        />
 
         <!-- Edit Modal -->
         <div

@@ -7,7 +7,9 @@ import {
     computeContainerDailyReport,
     parseContainerListFromText,
     buildBaselineContainerEvents,
-    isBaselineContainerEvent
+    isBaselineContainerEvent,
+    findUnknownContainerEvents,
+    applyContainerNumberFixes
 } from '../EastwoodContainerService';
 import {
     classifyWeighbridgeRow,
@@ -352,5 +354,57 @@ describe('EastwoodContainerService', () => {
         expect(contTra).toHaveLength(2);
         expect(contTra[0]!.flowType).toBe('TRA_CONT');
         expect(contTra[0]!.actualDate).toBe('2026-11-26');
+    });
+
+    it('detects unknown containers against baseline, suggests fuzzy matches prioritized by status, and applies inline fixes cleanly', () => {
+        const baselineEmpty = buildBaselineContainerEvents(
+            ['WHLU2904564', 'OOLU2904703'],
+            'EMPTY_YARD',
+            '2026-11-25'
+        );
+        const baselineReturned = buildBaselineContainerEvents(
+            ['WHLU2904569'],
+            'RETURNED',
+            '2026-11-25'
+        );
+        const existing = [...baselineEmpty, ...baselineReturned];
+
+        // Scale operator mistyped WHLU2904564 as WHLU2904565 on TRA_CONT, while OOLU2904703 is valid
+        const incoming = classifyEastwoodContainerRow(
+            makeRow({
+                soPhieu: '019300/26',
+                kl1: 20100,
+                kl2: 20100,
+                klHang: 0,
+                ngay1: '26/11/2026',
+                gio1: '10:00:00',
+                ngay2: '26/11/2026',
+                gio2: '10:05:00',
+                xuatNhap: 'Xuat',
+                loaiSalan: 'LẤY CONT RỖNG',
+                taiXe: '',
+                ghiChu: 'OOLU2904703/WHLU2904565'
+            })
+        );
+
+        const unknown = findUnknownContainerEvents(incoming, existing);
+        expect(unknown).toHaveLength(1);
+        expect(unknown[0]!.originalContainerNo).toBe('WHLU2904565');
+        // Both WHLU2904564 (EMPTY_YARD) and WHLU2904569 (RETURNED) are distance 1,
+        // but for TRA_CONT, EMPTY_YARD must be suggested first!
+        expect(unknown[0]!.suggestions[0]!.containerNo).toBe('WHLU2904564');
+        expect(unknown[0]!.suggestions[0]!.status).toBe('EMPTY_YARD');
+
+        const fixed = applyContainerNumberFixes(incoming, {
+            [unknown[0]!.eventIndex]: 'WHLU2904564'
+        });
+        expect(fixed[1]!.containerNo).toBe('WHLU2904564');
+        expect(fixed[1]!.id).toBe('TRA_CONT_019300/26_WHLU2904564');
+
+        // After applying fix, totalTracked stays 3 (no ghost 4th container!)
+        const statuses = computeContainerStatuses([...existing, ...fixed]);
+        expect(statuses.summary.totalTracked).toBe(3);
+        expect(statuses.summary.emptyCount).toBe(0);
+        expect(statuses.summary.returnedCount).toBe(3);
     });
 });

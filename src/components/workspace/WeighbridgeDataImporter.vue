@@ -23,10 +23,14 @@ import {
 import {
     EastwoodContainerService,
     classifyEastwoodContainerRow,
-    detectEastwoodContainerFlow
+    detectEastwoodContainerFlow,
+    findUnknownContainerEvents,
+    applyContainerNumberFixes,
+    type UnknownContainerReviewItem
 } from '@/services/excel/EastwoodContainerService';
 import type { WarehouseId, WarehouseInventoryTicket, EastwoodContainerEvent } from '@/types/excel';
 import WeighbridgeOtherManager from '@/components/tools/WeighbridgeOtherManager.vue';
+import UnknownContainerReviewModal from '@/components/tools/UnknownContainerReviewModal.vue';
 
 const emit = defineEmits<{
     (e: 'view-inventory'): void;
@@ -189,6 +193,35 @@ onUnmounted(() => {
         syncChannel.close();
     } catch (_) {}
 });
+
+// Unknown Container inline-fix modal state
+const showUnknownContModal = ref(false);
+const unknownContItems = ref<UnknownContainerReviewItem[]>([]);
+let unknownContResolver: ((editedMap: Record<number, string> | null) => void) | null = null;
+
+function promptUnknownContainers(items: UnknownContainerReviewItem[]): Promise<Record<number, string> | null> {
+    return new Promise((resolve) => {
+        unknownContItems.value = items;
+        showUnknownContModal.value = true;
+        unknownContResolver = resolve;
+    });
+}
+
+function handleUnknownContConfirm(editedMap: Record<number, string>) {
+    showUnknownContModal.value = false;
+    if (unknownContResolver) {
+        unknownContResolver(editedMap);
+        unknownContResolver = null;
+    }
+}
+
+function handleUnknownContCancel() {
+    showUnknownContModal.value = false;
+    if (unknownContResolver) {
+        unknownContResolver(null);
+        unknownContResolver = null;
+    }
+}
 
 // Confirm dialog state
 interface ConfirmDialogState {
@@ -761,9 +794,52 @@ async function processWeighbridgeUpload(files: FileList | File[], sourceRole: 'F
             syncChannel.postMessage({ type: 'warehouse_inventory_updated' });
         }
 
+        let finalEastwoodEvents = eastwoodContainerEvents;
+        const containerFixReplacements: Array<{ soPhieu: string; from: string; to: string }> = [];
         if (eastwoodContainerEvents.length > 0) {
-            await EastwoodContainerService.saveEventsBulk(eastwoodContainerEvents);
-            syncChannel.postMessage({ type: 'eastwood_containers_updated' });
+            const existingContEvents = await EastwoodContainerService.getEvents();
+            const unknownItems = findUnknownContainerEvents(eastwoodContainerEvents, existingContEvents);
+            if (unknownItems.length > 0) {
+                const editedMap = await promptUnknownContainers(unknownItems);
+                if (editedMap !== null) {
+                    for (const item of unknownItems) {
+                        const nextCont = editedMap[item.eventIndex];
+                        if (nextCont && nextCont !== item.originalContainerNo) {
+                            containerFixReplacements.push({
+                                soPhieu: item.soPhieu,
+                                from: item.originalContainerNo,
+                                to: nextCont
+                            });
+                        }
+                    }
+                    finalEastwoodEvents = applyContainerNumberFixes(eastwoodContainerEvents, editedMap);
+                } else {
+                    const unknownIdxSet = new Set(unknownItems.map(u => u.eventIndex));
+                    finalEastwoodEvents = eastwoodContainerEvents.filter((_, idx) => !unknownIdxSet.has(idx));
+                }
+            }
+            contHaCount = finalEastwoodEvents.filter(e => e.flowType === 'HA_CONT').length;
+            contLoadCount = finalEastwoodEvents.filter(e => e.flowType === 'LOAD_CONT').length;
+            contTraCount = finalEastwoodEvents.filter(e => e.flowType === 'TRA_CONT').length;
+
+            if (finalEastwoodEvents.length > 0) {
+                await EastwoodContainerService.saveEventsBulk(finalEastwoodEvents);
+                syncChannel.postMessage({ type: 'eastwood_containers_updated' });
+            }
+        }
+
+        // Apply any inline container number fixes back to raw rows so Tab 1 notes stay in sync
+        if (containerFixReplacements.length > 0) {
+            for (const rep of containerFixReplacements) {
+                for (const item of allRawRows) {
+                    if (
+                        String(item.row.soPhieu || '').trim() === rep.soPhieu &&
+                        item.row.ghiChu
+                    ) {
+                        item.row.ghiChu = String(item.row.ghiChu).replace(new RegExp(rep.from, 'gi'), rep.to);
+                    }
+                }
+            }
         }
 
         // 2. Chuyển đổi các dòng sang CSVRecord cho Bảng Phiếu Cân & Báo cáo lô hàng
@@ -843,9 +919,9 @@ async function processWeighbridgeUpload(files: FileList | File[], sourceRole: 'F
                 `Tồn kho: ${classifiedWhTickets.length} xe (Nhập kho: ${impCount}, Xuất kho: ${expCount}, Đi thẳng: ${dirCount}${whDupCount > 0 ? `, gộp trùng: ${whDupCount}` : ''})`
             );
         }
-        if (eastwoodContainerEvents.length > 0) {
+        if (finalEastwoodEvents.length > 0) {
             summaryParts.push(
-                `Container EW: ${eastwoodContainerEvents.length} cont (Hạ: ${contHaCount}, Load: ${contLoadCount}, Trả rỗng: ${contTraCount})`
+                `Container EW: ${finalEastwoodEvents.length} cont (Hạ: ${contHaCount}, Load: ${contLoadCount}, Trả rỗng: ${contTraCount})`
             );
         }
         if (skipped > 0) {
@@ -3529,6 +3605,15 @@ async function exportHistoryTrips() {
                     </div>
                 </div>
             </div>
+        </Teleport>
+
+        <Teleport to="body">
+            <UnknownContainerReviewModal
+                :show="showUnknownContModal"
+                :items="unknownContItems"
+                @confirm="handleUnknownContConfirm"
+                @cancel="handleUnknownContCancel"
+            />
         </Teleport>
     </div>
 </template>
