@@ -1618,7 +1618,8 @@ const openSettlementModal = async () => {
                         weighInTime: inv.weighInTime || undefined,
                         weighOutTime: inv.weighOutTime || undefined,
                         warehouseId: inv.warehouseId || undefined,
-                        cargoType: inv.cargoType || undefined
+                        cargoType: inv.cargoType || undefined,
+                        sourceOrRemark: inv.sourceOrRemark || undefined
                     } : {})
                 });
             });
@@ -1694,7 +1695,8 @@ const exportVesselSummaryExcel = async () => {
                         weighInTime: inv.weighInTime || undefined,
                         weighOutTime: inv.weighOutTime || undefined,
                         warehouseId: inv.warehouseId || undefined,
-                        cargoType: inv.cargoType || undefined
+                        cargoType: inv.cargoType || undefined,
+                        sourceOrRemark: inv.sourceOrRemark || undefined
                     } : {})
                 });
             });

@@ -475,6 +475,33 @@ describe('SettlementExcelExporter', () => {
                     netWeight: 34600,
                     dateIn: '2026-12-03T19:46:00+00:00',
                     dateOut: '2026-12-03T20:16:00+00:00'
+                },
+                {
+                    id: 3,
+                    ticketNo: '008903/26A',
+                    plateNumber: '60H 38163',
+                    bargeName: 'SG 8272',
+                    flowType: 'DIRECT',
+                    driver: null,
+                    sourceOrRemark: 'GREEN WOOD',
+                    weight1: 60050,
+                    weight2: 20890,
+                    netWeight: 39160,
+                    dateIn: '2026-12-05T07:08:52+00:00',
+                    dateOut: '2026-12-05T08:11:41+00:00'
+                },
+                {
+                    id: 4,
+                    ticketNo: '008904/26A',
+                    plateNumber: '50E 65752',
+                    bargeName: 'SG 8272',
+                    flowType: 'DIRECT',
+                    driver: null,
+                    weight1: 70430,
+                    weight2: 21380,
+                    netWeight: 49050,
+                    dateIn: '2026-12-05T07:12:03+00:00',
+                    dateOut: '2026-12-05T07:48:24+00:00'
                 }
             ];
 
@@ -501,6 +528,10 @@ describe('SettlementExcelExporter', () => {
             expect(row20.getCell(2).value).toBe('03/12/2026'); // 20:16+00:00 still 03/12/2026!
             expect(row20.getCell(8).value).toBe('KHO 3'); // Extracted from driver, not KHO 4!
             expect(row20.getCell(11).value).toBe('VIÊN NÉN GỖ'); // From vessel.cargo_type, not FSC Mix 1%!
+
+            const wsDir = wb.getWorksheet('XÁ THẲNG')!;
+            expect(wsDir.getRow(18).getCell(14).value).toBe('GREEN WOOD');
+            expect(wsDir.getRow(19).getCell(14).value).toBe(''); // Never hardcode CHƠN THÀNH!
         });
     });
 });

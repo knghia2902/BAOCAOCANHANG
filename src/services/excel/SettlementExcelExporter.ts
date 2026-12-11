@@ -1646,7 +1646,7 @@ function buildVesselDirectExportSheet(
         }
         row.getCell(12).value = t.cargoType || t.goods || vesselCargo || '';
         row.getCell(13).value = t.bargeName || t.barge || t.bargeInfo || '';
-        row.getCell(14).value = t.sourceOrRemark || t.originWarehouseName || t.driver || 'CHƠN THÀNH';
+        row.getCell(14).value = t.sourceOrRemark || t.originWarehouseName || t.driver || '';
 
         for (let col = 1; col <= 14; col++) {
             const cell = row.getCell(col);
