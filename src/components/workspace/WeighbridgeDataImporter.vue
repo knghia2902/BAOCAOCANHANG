@@ -946,20 +946,6 @@ async function processWeighbridgeUpload(files: FileList | File[], sourceRole: 'F
     }
 }
 
-const handleFile1Change = (e: Event) => {
-    const input = e.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-        processWeighbridgeUpload(input.files, 'FILE_1');
-    }
-};
-
-const handleFile2Change = (e: Event) => {
-    const input = e.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-        processWeighbridgeUpload(input.files, 'FILE_2');
-    }
-};
-
 const handleMultiFileChange = (e: Event) => {
     const input = e.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
@@ -1108,11 +1094,6 @@ const historyScaleStats = computed(() => {
     }
     return stats;
 });
-
-function openScaleHistory(head: 'FILE_1' | 'FILE_2') {
-    historyScaleFilter.value = head;
-    activeMainTab.value = 'history';
-}
 
 watch([historyScaleFilter, historyFromDate, historyToDate], () => {
     historyCurrentPage.value = 1;
@@ -2044,152 +2025,6 @@ async function exportHistoryTrips() {
 
         <!-- Chế độ 1 & 2: Phiếu cân & Sổ theo dõi -->
         <template v-else>
-            <!-- Card 2: 2 Khối Đầu cân (File 1 & File 2) - bấm vào khung để mở Sổ theo dõi của đầu cân tương ứng -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 shrink-0">
-                <!-- Khối File 1: Nhập hàng vào kho & Nhập thẳng (từ sà lan tại Cảng về nhà máy) -->
-                <div
-                    role="button"
-                    tabindex="0"
-                    @click="openScaleHistory('FILE_1')"
-                    @keydown.enter="openScaleHistory('FILE_1')"
-                    :class="[
-                        'bg-white rounded-[24px] p-4 soft-shadow border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 cursor-pointer transition-all hover:border-primary/40',
-                        activeMainTab === 'history' && historyScaleFilter === 'FILE_1'
-                            ? 'border-primary ring-2 ring-primary/20'
-                            : 'border-primary/5'
-                    ]"
-                    title="Bấm để mở Sổ theo dõi Đầu cân 1"
-                >
-                    <div class="flex items-start gap-3 min-w-0 flex-1">
-                        <div class="size-10 rounded-2xl bg-primary text-white flex items-center justify-center font-display font-black text-sm shadow-soft shrink-0">
-                            1
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <h3 class="text-xs font-display font-black text-[#1e293b] uppercase">
-                                Đầu cân 1 · File 1: Nhập kho
-                            </h3>
-                            <p v-if="file1Name" class="text-xs text-slate-500 font-semibold mt-0.5 truncate" :title="file1Name">
-                                Đã nạp: {{ file1Name }}
-                            </p>
-                            <div class="flex flex-wrap items-center gap-2.5 mt-1.5 text-xs font-bold">
-                                <span class="text-slate-500">
-                                    Phiếu 26A: <strong class="text-[#1e293b] font-black">{{ file1TicketsCount }} xe</strong>
-                                </span>
-                                <span class="text-slate-300">•</span>
-                                <span class="text-slate-500">
-                                    Nhập kho: <strong class="text-primary font-black">{{ file1Stats.whImportCount }} xe</strong>
-                                </span>
-                            </div>
-                            <div class="flex items-center gap-1 mt-1 text-xs font-bold text-primary">
-                                <span class="material-symbols-outlined text-sm">menu_book</span>
-                                Sổ theo dõi: {{ historyScaleStats.FILE_1.count.toLocaleString() }} chuyến •
-                                {{ historyScaleStats.FILE_1.tons.toFixed(2) }}t
-                            </div>
-                        </div>
-                    </div>
-
-                    <label
-                        v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'create')"
-                        @click.stop
-                        class="border-2 border-dashed border-primary/25 hover:border-primary bg-[#f1f5f9]/70 hover:bg-primary/5 rounded-2xl px-4 py-3 flex items-center justify-center gap-2 cursor-pointer transition-all shrink-0 group"
-                    >
-                        <input
-                            ref="file1InputRef"
-                            type="file"
-                            multiple
-                            accept=".csv,.xlsx,.xls"
-                            @change="handleFile1Change"
-                            class="hidden"
-                        />
-                        <span v-if="loadingFile1" class="material-symbols-outlined text-primary text-lg animate-spin">
-                            sync
-                        </span>
-                        <span
-                            v-else
-                            class="material-symbols-outlined text-primary text-lg group-hover:scale-110 transition-transform"
-                        >
-                            upload_file
-                        </span>
-                        <span class="text-xs font-display font-black text-primary">
-                            Chọn File 1 (.csv/.xlsx)
-                        </span>
-                    </label>
-                </div>
-
-                <!-- Khối File 2: Xuất hàng từ kho xuống sà lan tại Cảng & từ nhà máy xuống sà lan tại Cảng -->
-                <div
-                    role="button"
-                    tabindex="0"
-                    @click="openScaleHistory('FILE_2')"
-                    @keydown.enter="openScaleHistory('FILE_2')"
-                    :class="[
-                        'bg-white rounded-[24px] p-4 soft-shadow border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 cursor-pointer transition-all hover:border-teal-400',
-                        activeMainTab === 'history' && historyScaleFilter === 'FILE_2'
-                            ? 'border-teal-600 ring-2 ring-teal-600/20'
-                            : 'border-primary/5'
-                    ]"
-                    title="Bấm để mở Sổ theo dõi Đầu cân 2"
-                >
-                    <div class="flex items-start gap-3 min-w-0 flex-1">
-                        <div class="size-10 rounded-2xl bg-teal-600 text-white flex items-center justify-center font-display font-black text-sm shadow-soft shrink-0">
-                            2
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <h3 class="text-xs font-display font-black text-[#1e293b] uppercase">
-                                Đầu cân 2 · File 2: Xuất kho & Xuất thẳng
-                            </h3>
-                            <p v-if="file2Name" class="text-xs text-slate-500 font-semibold mt-0.5 truncate" :title="file2Name">
-                                Đã nạp: {{ file2Name }}
-                            </p>
-                            <div class="flex flex-wrap items-center gap-2.5 mt-1.5 text-xs font-bold">
-                                <span class="text-slate-500">
-                                    Phiếu 26B: <strong class="text-[#1e293b] font-black">{{ file2TicketsCount }} xe</strong>
-                                </span>
-                                <span class="text-slate-300">•</span>
-                                <span class="text-slate-500">
-                                    Xuất kho / Thẳng:
-                                    <strong class="text-teal-600 font-black">
-                                        {{ file2Stats.whExportCount + file2Stats.whDirectCount }} xe
-                                    </strong>
-                                </span>
-                            </div>
-                            <div class="flex items-center gap-1 mt-1 text-xs font-bold text-teal-700">
-                                <span class="material-symbols-outlined text-sm">menu_book</span>
-                                Sổ theo dõi: {{ historyScaleStats.FILE_2.count.toLocaleString() }} chuyến •
-                                {{ historyScaleStats.FILE_2.tons.toFixed(2) }}t
-                            </div>
-                        </div>
-                    </div>
-
-                    <label
-                        v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'create')"
-                        @click.stop
-                        class="border-2 border-dashed border-teal-400/50 hover:border-teal-600 bg-teal-50/40 hover:bg-teal-50 rounded-2xl px-4 py-3 flex items-center justify-center gap-2 cursor-pointer transition-all shrink-0 group"
-                    >
-                        <input
-                            ref="file2InputRef"
-                            type="file"
-                            multiple
-                            accept=".csv,.xlsx,.xls"
-                            @change="handleFile2Change"
-                            class="hidden"
-                        />
-                        <span v-if="loadingFile2" class="material-symbols-outlined text-teal-600 text-lg animate-spin">
-                            sync
-                        </span>
-                        <span
-                            v-else
-                            class="material-symbols-outlined text-teal-600 text-lg group-hover:scale-110 transition-transform"
-                        >
-                            directions_boat
-                        </span>
-                        <span class="text-xs font-display font-black text-teal-700">
-                            Chọn File 2 (.csv/.xlsx)
-                        </span>
-                    </label>
-                </div>
-            </div>
-
             <!-- Card 3: Toolbar + Bảng Dữ Liệu Đầy Đủ Như Trước Đây (DESIGN.md Mục 6) -->
             <div class="flex-1 bg-white rounded-[24px] p-4 md:p-5 pb-3 soft-shadow border border-primary/5 flex flex-col gap-3.5 min-h-0 overflow-hidden">
                 <!-- Toolbar chuẩn DESIGN.md Mục 6 -->
@@ -2348,20 +2183,20 @@ async function exportHistoryTrips() {
                             </button>
                         </div>
 
+                        <input
+                            ref="multiFileInputRef"
+                            type="file"
+                            multiple
+                            accept=".csv,.xlsx,.xls"
+                            @change="handleMultiFileChange"
+                            class="hidden"
+                        />
+
                         <!-- Actions for Tab 1: Phiếu cân -->
                         <template v-if="activeMainTab === 'source'">
                             <div class="h-7 px-2.5 bg-teal-50 rounded-[8px] border border-teal-200 text-teal-700 flex items-center font-bold text-xs">
                                 KL: {{ totalCsvWeightTons.toFixed(2) }}t
                             </div>
-
-                            <input
-                                ref="multiFileInputRef"
-                                type="file"
-                                multiple
-                                accept=".csv,.xlsx,.xls"
-                                @change="handleMultiFileChange"
-                                class="hidden"
-                            />
 
                             <button
                                 v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'create')"
@@ -2374,6 +2209,19 @@ async function exportHistoryTrips() {
                                 <span v-if="isSavingToHistory" class="material-symbols-outlined text-[14px] animate-spin">sync</span>
                                 <span v-else class="material-symbols-outlined text-[14px]">save</span>
                                 {{ isSavingToHistory ? 'Đang lưu...' : 'Lưu' }}
+                            </button>
+
+                            <button
+                                v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'create')"
+                                type="button"
+                                :disabled="loadingMulti"
+                                @click="multiFileInputRef?.click()"
+                                class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                                title="Import file cân (.csv/.xlsx)"
+                            >
+                                <span v-if="loadingMulti" class="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                                <span v-else class="material-symbols-outlined text-[14px]">upload_file</span>
+                                {{ loadingMulti ? 'Đang đọc...' : 'Import' }}
                             </button>
 
                             <button
@@ -2471,6 +2319,18 @@ async function exportHistoryTrips() {
                             >
                                 <span class="material-symbols-outlined text-[14px]">delete_forever</span>
                                 Xóa lịch sử
+                            </button>
+                            <button
+                                v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'create')"
+                                type="button"
+                                :disabled="loadingMulti"
+                                @click="multiFileInputRef?.click()"
+                                class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                                title="Import file cân (.csv/.xlsx)"
+                            >
+                                <span v-if="loadingMulti" class="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                                <span v-else class="material-symbols-outlined text-[14px]">upload_file</span>
+                                {{ loadingMulti ? 'Đang đọc...' : 'Import' }}
                             </button>
                             <button
                                 v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_export', 'read')"
