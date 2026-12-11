@@ -89,7 +89,7 @@ interface SplitTrip {
 }
 
 // Main view tabs (như trước đây: 1. Phiếu cân | 2. Sổ theo dõi | 3. Cân Kho & Container)
-const activeMainTab = ref<'source' | 'history' | 'other_tickets'>('source');
+const activeMainTab = ref<'source' | 'history' | 'other_tickets'>('history');
 const sourceQuickFilter = ref<'all' | 'has_order' | 'file1' | 'file2'>('all');
 // Sổ theo dõi tách theo 2 đầu cân: Đầu cân 1 (File 1 - Nhập) | Đầu cân 2 (File 2 - Xuất) | Tất cả
 const historyScaleFilter = ref<'all' | 'FILE_1' | 'FILE_2'>('all');
