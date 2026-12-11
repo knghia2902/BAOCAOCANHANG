@@ -106,20 +106,46 @@ function formatExcelDay(dateStr?: string | Date | null): string {
         const yyyy = dateStr.getFullYear();
         return `${dd}/${mm}/${yyyy}`;
     }
-    const d = parseDateTimeFlexible(dateStr);
+    const s = String(dateStr).trim();
+    // Parse wall-clock date strings BEFORE new Date() to avoid UTC+7 rollover (+1 day)
+    // on naive VN timestamps stored with "+00:00" / "Z" in Postgres timestamptz columns.
+    const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+        const [, y, m, day] = isoMatch;
+        return `${day!.padStart(2, '0')}/${m!.padStart(2, '0')}/${y}`;
+    }
+    const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyMatch) {
+        const [, day, m, y] = dmyMatch;
+        return `${day!.padStart(2, '0')}/${m!.padStart(2, '0')}/${y}`;
+    }
+    const d = parseDateTimeFlexible(s);
     if (d) {
         const dd = String(d.getDate()).padStart(2, '0');
         const mm = String(d.getMonth() + 1).padStart(2, '0');
         const yyyy = d.getFullYear();
         return `${dd}/${mm}/${yyyy}`;
     }
-    const s = String(dateStr).trim();
-    if (s.includes('T')) {
-        const dPart = s.split('T')[0];
-        const [y, m, day] = (dPart || '').split('-');
-        if (y && m && day) return `${day}/${m}/${y}`;
-    }
     return s;
+}
+
+function resolveWarehouseName(t: any): string {
+    const direct = String(t?.warehouseId || t?.warehouse || t?.yard || '').trim();
+    if (direct) return direct;
+    const driver = String(t?.driver || '').trim();
+    const khoMatch = driver.match(/\bKHO\s*\d+(?:\s*\([^)]+\))?/i);
+    if (khoMatch) return khoMatch[0].toUpperCase().replace(/\s+/g, ' ').trim();
+    return '';
+}
+
+function resolveVesselCargo(vessel: any, barges: any[] = []): string {
+    const fromVessel = String(vessel?.cargo_type || vessel?.cargo || '').trim();
+    if (fromVessel) return fromVessel;
+    for (const b of barges) {
+        const g = String(b?.goods || b?.config?.goods || '').trim();
+        if (g) return g;
+    }
+    return '';
 }
 
 function formatExcelTime(timeOrDateStr?: string | Date | null): string {
@@ -1084,7 +1110,8 @@ function buildVesselThreeSheetBargeSummary(
     // Row 8: Title
     sheet.mergeCells('A8:G8');
     const titleCell = sheet.getCell('A8');
-    const cargoUpper = String(vessel.cargo || 'VIÊN GỖ NÉN').toUpperCase();
+    const vesselCargo = resolveVesselCargo(vessel, barges);
+    const cargoUpper = String(vesselCargo || 'VIÊN GỖ NÉN').toUpperCase();
     titleCell.value = `BẢNG KÊ SÀ LAN VẬN CHUYỂN ${cargoUpper}`;
     titleCell.font = { name: FONT_NAME, size: 16, bold: true, color: { argb: 'FF1E293B' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -1100,7 +1127,7 @@ function buildVesselThreeSheetBargeSummary(
     sheet.getRow(10).height = 18;
     sheet.getCell('B10').value = 'Hàng hóa (Cargo):';
     sheet.getCell('B10').font = { name: FONT_NAME, size: 11, bold: true };
-    sheet.getCell('D10').value = vessel.cargo || 'Viên Nén Gỗ (FSC Mix 1%)';
+    sheet.getCell('D10').value = vesselCargo;
     sheet.getCell('D10').font = { name: FONT_NAME, size: 11 };
 
     sheet.getRow(11).height = 18;
@@ -1389,13 +1416,15 @@ function buildVesselWarehouseExportSheet(
     let curRow = 19;
     const startRow = 19;
 
+    const vesselCargo = resolveVesselCargo(vessel);
+
     tickets.forEach((t, i) => {
         const row = sheet.getRow(curRow);
         row.height = 20;
 
-        const dayStr = formatExcelDay(t.dateOut || t.dateIn || t.weighOutDate || t.reportDate);
-        const timeInStr = formatExcelTime(t.dateIn || t.weighInTime);
-        const timeOutStr = formatExcelTime(t.dateOut || t.weighOutTime);
+        const dayStr = formatExcelDay(t.reportDate || t.weighOutDate || t.dateOut || t.dateIn);
+        const timeInStr = formatExcelTime(t.weighInTime || t.dateIn);
+        const timeOutStr = formatExcelTime(t.weighOutTime || t.dateOut);
 
         const wIn = normalizeWeightKg(t.weight1 ?? t.tareWeight);
         const wOut = normalizeWeightKg(t.weight2 ?? t.grossWeight);
@@ -1412,10 +1441,10 @@ function buildVesselWarehouseExportSheet(
         row.getCell(5).value = wIn;
         row.getCell(6).value = wOut;
         row.getCell(7).value = wNet;
-        row.getCell(8).value = t.yard || t.warehouseId || 'KHO 4';
+        row.getCell(8).value = resolveWarehouseName(t);
         row.getCell(9).value = timeInStr;
         row.getCell(10).value = timeOutStr;
-        row.getCell(11).value = t.cargoType || vessel.cargo || 'Viên Nén Gỗ (FSC Mix 1%)';
+        row.getCell(11).value = t.cargoType || t.goods || vesselCargo || '';
         row.getCell(12).value = t.bargeName || t.bargeInfo || t.barge || '';
 
         for (let col = 1; col <= 12; col++) {
@@ -1572,13 +1601,15 @@ function buildVesselDirectExportSheet(
     let curRow = 18;
     const startRow = 18;
 
+    const vesselCargo = resolveVesselCargo(vessel);
+
     tickets.forEach((t, i) => {
         const row = sheet.getRow(curRow);
         row.height = 20;
 
-        const dayStr = formatExcelDay(t.dateOut || t.dateIn || t.weighOutDate || t.reportDate);
-        const timeInStr = formatExcelTime(t.dateIn || t.weighInTime);
-        const timeOutStr = formatExcelTime(t.dateOut || t.weighOutTime);
+        const dayStr = formatExcelDay(t.reportDate || t.weighOutDate || t.dateOut || t.dateIn);
+        const timeInStr = formatExcelTime(t.weighInTime || t.dateIn);
+        const timeOutStr = formatExcelTime(t.weighOutTime || t.dateOut);
 
         const wIn = normalizeWeightKg(t.weight1 ?? t.grossWeight);
         const wOut = normalizeWeightKg(t.weight2 ?? t.tareWeight);
@@ -1613,7 +1644,7 @@ function buildVesselDirectExportSheet(
         } else {
             row.getCell(11).value = '-';
         }
-        row.getCell(12).value = t.cargoType || vessel.cargo || 'Viên Nén Gỗ (FSC Mix 1%)';
+        row.getCell(12).value = t.cargoType || t.goods || vesselCargo || '';
         row.getCell(13).value = t.bargeName || t.barge || t.bargeInfo || '';
         row.getCell(14).value = t.sourceOrRemark || t.originWarehouseName || t.driver || 'CHƠN THÀNH';
 

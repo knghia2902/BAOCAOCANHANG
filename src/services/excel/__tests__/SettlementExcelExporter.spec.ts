@@ -434,5 +434,73 @@ describe('SettlementExcelExporter', () => {
             // Net sum: 60,000 (SG 8888) + 35,000 (VL 9999) = 95,000
             expect(f16.result).toBe(95000);
         });
+
+        it('should preserve wall-clock date without UTC+7 rollover, resolve KHO 3 (no KHO 4 hardcode), and use vessel.cargo_type', () => {
+            const orientalVessel = {
+                id: 99,
+                name: 'ORIENTAL PEACE',
+                customer: 'CÔNG TY CP GỖ BÌNH ĐỊNH',
+                cargo_type: 'VIÊN NÉN GỖ'
+            };
+            const orientalBarges = [
+                { id: 101, name: 'SG 8272', orderNo: '228', dateStart: '2026-12-03', goods: 'VIÊN NÉN GỖ' }
+            ];
+            const orientalTrucks = [
+                {
+                    id: 1,
+                    ticketNo: '008748/26A',
+                    plateNumber: '61H 00540',
+                    bargeName: 'SG 8272',
+                    driver: 'KHO 3',
+                    warehouseId: 'KHO 3',
+                    cargoType: 'VIÊN NÉN GỖ',
+                    weight1: 20400,
+                    weight2: 60260,
+                    netWeight: 39860,
+                    // Naive VN local time stored as +00:00 (19:50 + 7h would roll over to 04/12 if parsed via new Date())
+                    dateIn: '2026-12-03T19:21:00+00:00',
+                    dateOut: '2026-12-03T19:50:00+00:00',
+                    weighInTime: '19:21:32',
+                    weighOutTime: '19:50:16'
+                },
+                {
+                    id: 2,
+                    ticketNo: '008749/26A',
+                    plateNumber: '61E 01923',
+                    bargeName: 'SG 8272',
+                    // Only driver has KHO 3 (no yard/warehouseId) — must NOT hardcode KHO 4
+                    driver: 'KHO 3',
+                    weight1: 26250,
+                    weight2: 60850,
+                    netWeight: 34600,
+                    dateIn: '2026-12-03T19:46:00+00:00',
+                    dateOut: '2026-12-03T20:16:00+00:00'
+                }
+            ];
+
+            const wb = SettlementExcelExporter.buildVesselShipmentThreeSheetWorkbook(
+                orientalVessel,
+                orientalBarges,
+                orientalTrucks
+            );
+
+            const wsBk = wb.getWorksheet('BK SALAN')!;
+            expect(wsBk.getCell('D10').value).toBe('VIÊN NÉN GỖ');
+            expect(wsBk.getCell('A8').value).toBe('BẢNG KÊ SÀ LAN VẬN CHUYỂN VIÊN NÉN GỖ');
+
+            const wsWh = wb.getWorksheet('XUẤT KHO')!;
+            const row19 = wsWh.getRow(19);
+            expect(row19.getCell(2).value).toBe('03/12/2026'); // No +1 day rollover!
+            expect(row19.getCell(3).value).toBe('008748/26A');
+            expect(row19.getCell(8).value).toBe('KHO 3');
+            expect(row19.getCell(9).value).toBe('19:21:32');
+            expect(row19.getCell(10).value).toBe('19:50:16');
+            expect(row19.getCell(11).value).toBe('VIÊN NÉN GỖ');
+
+            const row20 = wsWh.getRow(20);
+            expect(row20.getCell(2).value).toBe('03/12/2026'); // 20:16+00:00 still 03/12/2026!
+            expect(row20.getCell(8).value).toBe('KHO 3'); // Extracted from driver, not KHO 4!
+            expect(row20.getCell(11).value).toBe('VIÊN NÉN GỖ'); // From vessel.cargo_type, not FSC Mix 1%!
+        });
     });
 });

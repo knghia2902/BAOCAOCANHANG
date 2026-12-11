@@ -1585,14 +1585,42 @@ const openSettlementModal = async () => {
     loadingSettlementData.value = true;
     try {
         const bargesList = vessel.barges || [];
-        const trucksByBarge = await fetchTrucksForBargeIds(bargesList.map(b => b.id));
+        const [trucksByBarge, inventoryTickets] = await Promise.all([
+            fetchTrucksForBargeIds(bargesList.map(b => b.id)),
+            import('@/services/excel/WarehouseInventoryService')
+                .then(m => m.WarehouseInventoryService.getAllTickets())
+                .catch(() => [])
+        ]);
+
+        const inventoryByTicketNo = new Map<string, any>();
+        for (const inv of inventoryTickets) {
+            const key = String(inv.soPhieu || '').trim().toUpperCase();
+            if (key && !inventoryByTicketNo.has(key)) {
+                inventoryByTicketNo.set(key, inv);
+            }
+        }
+
         const loadedBarges: Barge[] = [];
         const allTrks: any[] = [];
         bargesList.forEach((b) => {
             const trks = trucksByBarge[b.id] || [];
             loadedBarges.push({ ...b, trucks: trks });
-            trks.forEach(t => {
-                allTrks.push({ ...t, bargeName: b.name });
+            const bargeGoods = (b as any).goods || b.config?.goods || vessel.cargo_type || '';
+            trks.forEach((t: any) => {
+                const ticketKey = String(t.ticketNo || t.sourceTicketNo || '').trim().toUpperCase();
+                const inv = ticketKey ? inventoryByTicketNo.get(ticketKey) : undefined;
+                allTrks.push({
+                    ...t,
+                    bargeName: b.name,
+                    goods: bargeGoods,
+                    ...(inv ? {
+                        reportDate: inv.reportDate || undefined,
+                        weighInTime: inv.weighInTime || undefined,
+                        weighOutTime: inv.weighOutTime || undefined,
+                        warehouseId: inv.warehouseId || undefined,
+                        cargoType: inv.cargoType || undefined
+                    } : {})
+                });
             });
         });
         loadedBarges.sort((a, b) => {
@@ -1633,14 +1661,42 @@ const exportVesselSummaryExcel = async () => {
     exportingVesselReport.value = true;
     try {
         const bargesList = vessel.barges || [];
-        const trucksByBarge = await fetchTrucksForBargeIds(bargesList.map(b => b.id));
+        const [trucksByBarge, inventoryTickets] = await Promise.all([
+            fetchTrucksForBargeIds(bargesList.map(b => b.id)),
+            import('@/services/excel/WarehouseInventoryService')
+                .then(m => m.WarehouseInventoryService.getAllTickets())
+                .catch(() => [])
+        ]);
+
+        const inventoryByTicketNo = new Map<string, any>();
+        for (const inv of inventoryTickets) {
+            const key = String(inv.soPhieu || '').trim().toUpperCase();
+            if (key && !inventoryByTicketNo.has(key)) {
+                inventoryByTicketNo.set(key, inv);
+            }
+        }
+
         const loadedBarges: Barge[] = [];
         const allTrks: any[] = [];
         bargesList.forEach((b) => {
             const trks = trucksByBarge[b.id] || [];
             loadedBarges.push({ ...b, trucks: trks });
-            trks.forEach(t => {
-                allTrks.push({ ...t, bargeName: b.name });
+            const bargeGoods = (b as any).goods || b.config?.goods || vessel.cargo_type || '';
+            trks.forEach((t: any) => {
+                const ticketKey = String(t.ticketNo || t.sourceTicketNo || '').trim().toUpperCase();
+                const inv = ticketKey ? inventoryByTicketNo.get(ticketKey) : undefined;
+                allTrks.push({
+                    ...t,
+                    bargeName: b.name,
+                    goods: bargeGoods,
+                    ...(inv ? {
+                        reportDate: inv.reportDate || undefined,
+                        weighInTime: inv.weighInTime || undefined,
+                        weighOutTime: inv.weighOutTime || undefined,
+                        warehouseId: inv.warehouseId || undefined,
+                        cargoType: inv.cargoType || undefined
+                    } : {})
+                });
             });
         });
         loadedBarges.sort((a, b) => {
