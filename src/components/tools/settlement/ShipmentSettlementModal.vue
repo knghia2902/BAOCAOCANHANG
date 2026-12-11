@@ -226,9 +226,15 @@ async function loadSelectedRequestLogs(requestId?: string | null) {
 async function loadWorkflowData() {
     loadingWorkflowData.value = true;
     try {
+        const withTimeout = <T>(promise: Promise<T>, fallback: T, ms = 5000): Promise<T> =>
+            Promise.race([
+                promise.catch(() => fallback),
+                new Promise<T>(resolve => setTimeout(() => resolve(fallback), ms))
+            ]);
+
         const [wfList, reqList] = await Promise.all([
-            PaymentWorkflowService.getWorkflows(),
-            PaymentWorkflowService.getPaymentRequests({ vesselName: vesselNameKey.value })
+            withTimeout(PaymentWorkflowService.getWorkflows(), [DEFAULT_PAYMENT_WORKFLOW]),
+            withTimeout(PaymentWorkflowService.getPaymentRequests({ vesselName: vesselNameKey.value }), [])
         ]);
         workflows.value = wfList.length > 0 ? wfList : [DEFAULT_PAYMENT_WORKFLOW];
         vesselRequests.value = reqList;
@@ -243,6 +249,8 @@ async function loadWorkflowData() {
         await loadSelectedRequestLogs(selectedPaymentRequest.value?.id);
     } catch (err) {
         console.error('Error loading settlement workflow data:', err);
+        workflows.value = [DEFAULT_PAYMENT_WORKFLOW];
+        vesselRequests.value = [];
     } finally {
         loadingWorkflowData.value = false;
     }

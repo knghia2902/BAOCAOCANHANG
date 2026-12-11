@@ -18,6 +18,7 @@ const VehicleManager = defineAsyncComponent(() => import('@/components/tools/Veh
 const GoodsManager = defineAsyncComponent(() => import('@/components/tools/GoodsManager.vue'));
 const VesselSourceManager = defineAsyncComponent(() => import('@/components/workspace/VesselSourceManager.vue'));
 const MasterCategoryManager = defineAsyncComponent(() => import('@/components/workspace/MasterCategoryManager.vue'));
+const PaymentWorkflowView = defineAsyncComponent(() => import('@/views/tools/PaymentWorkflowView.vue'));
 
 const route = useRoute();
 const router = useRouter();
@@ -66,6 +67,12 @@ const nodeMetaMap: Record<string, { title: string; subtitle: string; icon: strin
         title: 'BIÊN BẢN SÀ LAN 📋',
         subtitle: 'Phân hệ 1 • Lập bộ 4 biên bản giao nhận hàng hóa tự động',
         icon: 'description',
+        group: 'Phân hệ'
+    },
+    'payment-workflow': {
+        title: 'QUY TRÌNH DUYỆT THANH TOÁN 💳',
+        subtitle: 'Phân hệ 1 • Thiết kế luồng duyệt động & xử lý đề nghị thanh toán',
+        icon: 'schema',
         group: 'Phân hệ'
     },
     'category-vehicles': {
@@ -126,6 +133,8 @@ const activeComponent = computed<Component | null>(() => {
             return BargeProfileManager;
         case 'minutes':
             return BargeMinutes;
+        case 'payment-workflow':
+            return PaymentWorkflowView;
         case 'category-vehicles':
             return VehicleManager;
         case 'category-goods':
@@ -146,6 +155,7 @@ const ALL_WORKSPACE_KEYS = [
     'report-deheus',
     'vehicles',
     'minutes',
+    'payment-workflow',
     'category-vehicles',
     'category-customers',
     'category-warehouses',

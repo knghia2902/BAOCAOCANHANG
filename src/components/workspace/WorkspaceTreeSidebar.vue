@@ -121,7 +121,8 @@ const reportItems: NavItem[] = [
 
 const afterReportItems: NavItem[] = [
     { key: 'vehicles', label: 'Quản lý hồ sơ phương tiện', icon: 'sailing' },
-    { key: 'minutes', label: 'Biên bản', icon: 'description' }
+    { key: 'minutes', label: 'Biên bản', icon: 'description' },
+    { key: 'payment-workflow', label: 'Quy trình', icon: 'schema' }
 ];
 
 const categoryItems: NavItem[] = [

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import ToolLayout from '@/layouts/ToolLayout.vue';
 import WorkflowBuilder from '@/components/workflow/WorkflowBuilder.vue';
 import PaymentRequestModal from '@/components/workflow/PaymentRequestModal.vue';
@@ -18,6 +19,8 @@ type ActiveTab = 'requests' | 'pending_me' | 'config';
 type ScopeFilter = 'all' | 'mine';
 
 const { addToast } = useToast();
+const route = useRoute();
+const isWorkspaceEmbedded = computed(() => route.path.startsWith('/workspace'));
 
 const activeTab = ref<ActiveTab>('requests');
 const scopeFilter = ref<ScopeFilter>('all');
@@ -215,12 +218,19 @@ const handleDeleteRequest = async (req: PaymentRequest) => {
 </script>
 
 <template>
-    <ToolLayout
-        title="DUYỆT THANH TOÁN 💳"
-        subtitle="Quản lý đề nghị thanh toán & quy trình phê duyệt động"
-        icon="payments"
-        iconBg="bg-primary"
-        :isFullWidth="false"
+    <component
+        :is="isWorkspaceEmbedded ? 'div' : ToolLayout"
+        v-bind="
+            isWorkspaceEmbedded
+                ? { class: 'h-full flex-1 flex flex-col min-h-0' }
+                : {
+                    title: 'DUYỆT THANH TOÁN 💳',
+                    subtitle: 'Quản lý đề nghị thanh toán & quy trình phê duyệt động',
+                    icon: 'payments',
+                    iconBg: 'bg-primary',
+                    isFullWidth: false
+                }
+        "
     >
         <div class="h-full flex-1 flex flex-col gap-4 min-h-0">
             <!-- Card 1: Header Banner & Tab Switcher -->
@@ -576,5 +586,5 @@ const handleDeleteRequest = async (req: PaymentRequest) => {
             @updated="handleRequestUpdated"
             @edit="openEditModal"
         />
-    </ToolLayout>
+    </component>
 </template>

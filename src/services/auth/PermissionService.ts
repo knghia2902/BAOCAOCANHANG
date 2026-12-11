@@ -73,6 +73,8 @@ export function canAccessWorkspaceTab(key: string): boolean {
             return hasPermission('vehicles');
         case 'minutes':
             return hasPermission('minutes');
+        case 'payment-workflow':
+            return hasPermission('payment_workflow');
         case 'category-vehicles':
             return hasDetailPermission('categories', 'cat_vehicles', 'read');
         case 'category-customers':

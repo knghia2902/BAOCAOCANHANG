@@ -1551,12 +1551,25 @@ const openSettlementModal = async () => {
     loadingSettlementData.value = true;
     try {
         const bargesList = vessel.barges || [];
-        const [trucksByBarge, inventoryTickets] = await Promise.all([
-            fetchTrucksForBargeIds(bargesList.map(b => b.id)),
-            import('@/services/excel/WarehouseInventoryService')
-                .then(m => m.WarehouseInventoryService.getAllTickets())
-                .catch(() => [])
-        ]);
+        let trucksByBarge: Record<number, any[]> = {};
+        let inventoryTickets: any[] = [];
+
+        if (bargesList.length > 0) {
+            const withTimeout = <T>(promise: Promise<T>, fallback: T, ms = 5000): Promise<T> =>
+                Promise.race([
+                    promise.catch(() => fallback),
+                    new Promise<T>(resolve => setTimeout(() => resolve(fallback), ms))
+                ]);
+
+            [trucksByBarge, inventoryTickets] = await Promise.all([
+                withTimeout(fetchTrucksForBargeIds(bargesList.map(b => b.id)), {}),
+                withTimeout(
+                    import('@/services/excel/WarehouseInventoryService')
+                        .then(m => m.WarehouseInventoryService.getAllTickets()),
+                    []
+                )
+            ]);
+        }
 
         const inventoryByTicketNo = new Map<string, any>();
         for (const inv of inventoryTickets) {
@@ -1628,12 +1641,25 @@ const exportVesselSummaryExcel = async () => {
     exportingVesselReport.value = true;
     try {
         const bargesList = vessel.barges || [];
-        const [trucksByBarge, inventoryTickets] = await Promise.all([
-            fetchTrucksForBargeIds(bargesList.map(b => b.id)),
-            import('@/services/excel/WarehouseInventoryService')
-                .then(m => m.WarehouseInventoryService.getAllTickets())
-                .catch(() => [])
-        ]);
+        let trucksByBarge: Record<number, any[]> = {};
+        let inventoryTickets: any[] = [];
+
+        if (bargesList.length > 0) {
+            const withTimeout = <T>(promise: Promise<T>, fallback: T, ms = 5000): Promise<T> =>
+                Promise.race([
+                    promise.catch(() => fallback),
+                    new Promise<T>(resolve => setTimeout(() => resolve(fallback), ms))
+                ]);
+
+            [trucksByBarge, inventoryTickets] = await Promise.all([
+                withTimeout(fetchTrucksForBargeIds(bargesList.map(b => b.id)), {}),
+                withTimeout(
+                    import('@/services/excel/WarehouseInventoryService')
+                        .then(m => m.WarehouseInventoryService.getAllTickets()),
+                    []
+                )
+            ]);
+        }
 
         const inventoryByTicketNo = new Map<string, any>();
         for (const inv of inventoryTickets) {
