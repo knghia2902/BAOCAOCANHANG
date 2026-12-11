@@ -1,6 +1,7 @@
 -- ==============================================================================
 -- MIGRATION: HỆ THỐNG QUY TRÌNH DUYỆT ĐỀ NGHỊ THANH TOÁN ĐỘNG (PAYMENT WORKFLOW)
 -- Ngày tạo: 2026-12-11
+-- Cập nhật: Hỗ trợ Node-based Visual Workflow Graph & Tích hợp Quyết toán ĐNTT
 -- Hướng dẫn: Mở Supabase Dashboard -> SQL Editor -> Dán toàn bộ script và bấm RUN.
 -- ==============================================================================
 
@@ -15,10 +16,21 @@ CREATE TABLE IF NOT EXISTS public.approval_workflows (
     is_active BOOLEAN NOT NULL DEFAULT true,
     is_default BOOLEAN NOT NULL DEFAULT false,
     steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+    graph JSONB NOT NULL DEFAULT '{"nodes":[],"edges":[]}'::jsonb,
+    version INTEGER NOT NULL DEFAULT 1,
+    workflow_status TEXT NOT NULL DEFAULT 'published'
+        CHECK (workflow_status IN ('draft', 'published')),
     created_by TEXT DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.approval_workflows
+    ADD COLUMN IF NOT EXISTS graph JSONB NOT NULL DEFAULT '{"nodes":[],"edges":[]}'::jsonb;
+ALTER TABLE public.approval_workflows
+    ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.approval_workflows
+    ADD COLUMN IF NOT EXISTS workflow_status TEXT NOT NULL DEFAULT 'published';
 
 CREATE INDEX IF NOT EXISTS idx_approval_workflows_module
     ON public.approval_workflows(module);
@@ -40,6 +52,8 @@ CREATE TABLE IF NOT EXISTS public.payment_requests (
     bank_name TEXT DEFAULT '',
     description TEXT DEFAULT '',
     attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+    vessel_name TEXT,
+    settlement_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     workflow_id UUID REFERENCES public.approval_workflows(id) ON DELETE SET NULL,
     current_step_id TEXT,
     current_step_order INTEGER,
@@ -53,6 +67,11 @@ CREATE TABLE IF NOT EXISTS public.payment_requests (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.payment_requests
+    ADD COLUMN IF NOT EXISTS vessel_name TEXT;
+ALTER TABLE public.payment_requests
+    ADD COLUMN IF NOT EXISTS settlement_metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+
 CREATE INDEX IF NOT EXISTS idx_payment_requests_status
     ON public.payment_requests(status);
 CREATE INDEX IF NOT EXISTS idx_payment_requests_workflow_id
@@ -61,6 +80,8 @@ CREATE INDEX IF NOT EXISTS idx_payment_requests_requester
     ON public.payment_requests(requester_username);
 CREATE INDEX IF NOT EXISTS idx_payment_requests_current_step
     ON public.payment_requests(current_step_id);
+CREATE INDEX IF NOT EXISTS idx_payment_requests_vessel_name
+    ON public.payment_requests(vessel_name);
 CREATE INDEX IF NOT EXISTS idx_payment_requests_created_at
     ON public.payment_requests(created_at DESC);
 
@@ -149,7 +170,7 @@ CREATE POLICY "Mode A - Internal manage payment_approval_logs"
     WITH CHECK (true);
 
 -- ------------------------------------------------------------------------------
--- 6. Seed quy trình duyệt mặc định (có phân nhánh theo số tiền >= 50.000.000 VNĐ)
+-- 6. Seed quy trình duyệt mặc định (kèm Node-based Visual Graph & nhánh >= 50tr)
 -- ------------------------------------------------------------------------------
 INSERT INTO public.approval_workflows (
     id,
@@ -158,7 +179,10 @@ INSERT INTO public.approval_workflows (
     module,
     is_active,
     is_default,
+    version,
+    workflow_status,
     steps,
+    graph,
     created_by
 )
 VALUES (
@@ -168,6 +192,8 @@ VALUES (
     'payment_request',
     true,
     true,
+    1,
+    'published',
     '[
         {
             "id": "step_1",
@@ -208,6 +234,136 @@ VALUES (
             "branches": []
         }
     ]'::jsonb,
+    '{
+        "nodes": [
+            {
+                "id": "node_start",
+                "type": "start",
+                "label": "Bắt đầu",
+                "position": { "x": 80, "y": 180 },
+                "data": {
+                    "description": "Khởi tạo đề nghị thanh toán"
+                }
+            },
+            {
+                "id": "step_1",
+                "type": "approval",
+                "label": "Kế toán / Nhân viên kiểm tra",
+                "position": { "x": 320, "y": 180 },
+                "data": {
+                    "approverType": "role",
+                    "approverValue": "staff",
+                    "autoSkipIfRequester": false,
+                    "slaHours": 24,
+                    "description": "Kiểm tra chứng từ, hóa đơn và thông tin đơn vị thụ hưởng"
+                }
+            },
+            {
+                "id": "node_cond_amount",
+                "type": "condition",
+                "label": "Số tiền >= 50.000.000 đ?",
+                "position": { "x": 600, "y": 180 },
+                "data": {
+                    "description": "Phân nhánh theo giá trị đề nghị thanh toán",
+                    "conditionRule": {
+                        "id": "rule_high_amount",
+                        "field": "amount",
+                        "operator": "gte",
+                        "value": 50000000,
+                        "targetType": "step",
+                        "targetStepId": "step_2",
+                        "label": "Số tiền >= 50.000.000 đ"
+                    }
+                }
+            },
+            {
+                "id": "step_2",
+                "type": "approval",
+                "label": "Giám đốc / Admin phê duyệt",
+                "position": { "x": 900, "y": 90 },
+                "data": {
+                    "approverType": "role",
+                    "approverValue": "admin",
+                    "autoSkipIfRequester": false,
+                    "slaHours": 48,
+                    "description": "Phê duyệt cuối cùng cho đề nghị thanh toán giá trị từ 50.000.000 VNĐ trở lên"
+                }
+            },
+            {
+                "id": "node_end_approved",
+                "type": "end_approved",
+                "label": "Đã duyệt",
+                "position": { "x": 1200, "y": 180 },
+                "data": {
+                    "description": "Hoàn tất phê duyệt & cập nhật trạng thái"
+                }
+            },
+            {
+                "id": "node_end_rejected",
+                "type": "end_rejected",
+                "label": "Từ chối",
+                "position": { "x": 600, "y": 380 },
+                "data": {
+                    "description": "Đóng phiếu ở trạng thái từ chối"
+                }
+            }
+        ],
+        "edges": [
+            {
+                "id": "e_start_s1",
+                "source": "node_start",
+                "target": "step_1",
+                "sourceHandle": "default"
+            },
+            {
+                "id": "e_s1_cond",
+                "source": "step_1",
+                "target": "node_cond_amount",
+                "sourceHandle": "approve",
+                "label": "Duyệt"
+            },
+            {
+                "id": "e_s1_reject",
+                "source": "step_1",
+                "target": "node_end_rejected",
+                "sourceHandle": "reject",
+                "label": "Từ chối"
+            },
+            {
+                "id": "e_cond_true",
+                "source": "node_cond_amount",
+                "target": "step_2",
+                "sourceHandle": "true",
+                "label": "Đúng (>= 50tr)"
+            },
+            {
+                "id": "e_cond_false",
+                "source": "node_cond_amount",
+                "target": "node_end_approved",
+                "sourceHandle": "false",
+                "label": "Sai (< 50tr)"
+            },
+            {
+                "id": "e_s2_approve",
+                "source": "step_2",
+                "target": "node_end_approved",
+                "sourceHandle": "approve",
+                "label": "Duyệt"
+            },
+            {
+                "id": "e_s2_reject",
+                "source": "step_2",
+                "target": "node_end_rejected",
+                "sourceHandle": "reject",
+                "label": "Từ chối"
+            }
+        ]
+    }'::jsonb,
     'system'
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    graph = EXCLUDED.graph,
+    version = EXCLUDED.version,
+    workflow_status = EXCLUDED.workflow_status
+WHERE public.approval_workflows.graph = '{"nodes":[],"edges":[]}'::jsonb
+   OR public.approval_workflows.graph IS NULL;

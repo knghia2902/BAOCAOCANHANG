@@ -2,7 +2,7 @@
 import { RouterView, useRouter, useRoute } from 'vue-router'
 import { onMounted, ref, onUnmounted, watch } from 'vue';
 import { ContentService } from './services/ContentService';
-import { authStore, logout, updateStoreProfile, refreshRolePermissions, getRoleLabel, hasPermission } from './stores/auth';
+import { authStore, logout, updateStoreProfile, refreshRolePermissions, getRoleLabel } from './stores/auth';
 import { authService } from './services/storage/AuthService';
 import { StorageService } from './services/storage/StorageService';
 import { DemoSandboxService } from './services/storage/DemoSandboxService';
@@ -188,14 +188,6 @@ onUnmounted(() => {
         <router-link to="/workspace" class="text-sm font-bold text-[#1e293b]/80 hover:text-primary transition-colors border-b-2 border-transparent hover:border-primary" active-class="text-primary border-primary">
             Workspace
         </router-link>
-        <router-link
-            v-if="authStore.role === 'admin' || hasPermission('payment_workflow')"
-            to="/tools/payment-workflow"
-            class="text-sm font-bold text-[#1e293b]/80 hover:text-primary transition-colors border-b-2 border-transparent hover:border-primary"
-            active-class="text-primary border-primary"
-        >
-            Duyệt thanh toán
-        </router-link>
         <router-link to="/documents" class="text-sm font-bold text-[#1e293b]/80 hover:text-primary transition-colors border-b-2 border-transparent hover:border-primary" active-class="text-primary border-primary">Docs</router-link>
         <router-link to="/about" class="text-sm font-bold text-[#1e293b]/80 hover:text-primary transition-colors border-b-2 border-transparent hover:border-primary" active-class="text-primary border-primary">About</router-link>
       </nav>
@@ -253,15 +245,6 @@ onUnmounted(() => {
                 >
                   <span class="material-symbols-outlined text-base text-primary/60">account_tree</span>
                   Workspace
-                </router-link>
-                <router-link 
-                  v-if="authStore.role === 'admin' || hasPermission('payment_workflow')"
-                  to="/tools/payment-workflow" 
-                  @click="closeDropdown"
-                  class="px-4 py-2.5 hover:bg-primary/10 text-[#1e293b]/85 font-bold text-xs flex items-center gap-2 transition-colors border-t border-primary/5"
-                >
-                  <span class="material-symbols-outlined text-base text-primary/60">payments</span>
-                  Duyệt thanh toán
                 </router-link>
                 <router-link 
                   to="/documents" 

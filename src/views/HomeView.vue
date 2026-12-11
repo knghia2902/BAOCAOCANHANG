@@ -234,21 +234,6 @@ onMounted(async () => {
                     </div>
                 </router-link>
 
-                <!-- Duyệt Thanh Toán -->
-                <router-link
-                    v-if="authStore.role === 'admin' || hasPermission('payment_workflow')"
-                    to="/tools/payment-workflow"
-                    class="group flex flex-col items-center gap-3 p-6 bg-white/60 border border-soft-pink/10 rounded-[4rem] transition-all cursor-pointer backdrop-blur-md shadow-sm hover:shadow-md hover:scale-105 hover:border-primary/30 hover:bg-white/80"
-                >
-                    <div class="size-16 rounded-full bg-white flex items-center justify-center shadow-sm text-primary transition-colors group-hover:bg-primary/5">
-                        <span class="material-symbols-outlined text-3xl">payments</span>
-                    </div>
-                    <div class="text-center">
-                        <p class="font-bold text-lg leading-none text-[#1e293b]">Duyệt Thanh Toán</p>
-                        <p class="text-xs text-primary font-bold mt-1 opacity-0 group-hover:opacity-100 transition-opacity uppercase tracking-tighter">Click to use ✨</p>
-                    </div>
-                </router-link>
-
                 <!-- Admin panel -->
                 <router-link
                     v-if="authStore.role === 'admin'"

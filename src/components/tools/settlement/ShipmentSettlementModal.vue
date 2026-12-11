@@ -18,6 +18,19 @@ import {
 import { SettlementExcelExporter } from '@/services/excel/SettlementExcelExporter';
 import BargeDemurrageTable from './BargeDemurrageTable.vue';
 import DebitNotePreview from './DebitNotePreview.vue';
+import WorkflowDiagram from '@/components/workflow/WorkflowDiagram.vue';
+import WorkflowBuilder from '@/components/workflow/WorkflowBuilder.vue';
+import PaymentRequestModal from '@/components/workflow/PaymentRequestModal.vue';
+import { PaymentWorkflowEngine } from '@/services/workflow/PaymentWorkflowEngine';
+import { PaymentWorkflowService, DEFAULT_PAYMENT_WORKFLOW } from '@/services/workflow/PaymentWorkflowService';
+import { authStore, getRoleLabel } from '@/stores/auth';
+import type {
+    ApprovalWorkflow,
+    PaymentApprovalLog,
+    PaymentRequest,
+    PaymentRequestStatus,
+    WorkflowAction
+} from '@/types/paymentWorkflow';
 import { useToast } from '@/composables/useToast';
 
 const props = defineProps<{
@@ -34,7 +47,7 @@ const emit = defineEmits<{
 
 const { addToast } = useToast();
 
-const activeTab = ref<'demurrage' | 'debitNote' | 'fuel'>('demurrage');
+const activeTab = ref<'demurrage' | 'debitNote' | 'fuel' | 'workflow'>('demurrage');
 const currentContract = ref<SettlementContract>(DEFAULT_GREEN_WOOD_CONTRACT);
 const selectedFuelTierId = ref<string>('tier_3');
 
@@ -64,6 +77,268 @@ const demurrageBarges = ref<BargeDemurrageItem[]>([]);
 const serviceSelections = ref<Record<string, { enabled?: boolean; customPrice?: number; customQuantity?: number }>>({});
 
 const isExporting = ref(false);
+
+// =========================================================================
+// TAB 4: TRÌNH DUYỆT & WORKFLOW
+// =========================================================================
+const workflows = ref<ApprovalWorkflow[]>([DEFAULT_PAYMENT_WORKFLOW]);
+const vesselRequests = ref<PaymentRequest[]>([]);
+const selectedPaymentRequestId = ref<string | null>(null);
+const approvalLogs = ref<PaymentApprovalLog[]>([]);
+const loadingWorkflowData = ref(false);
+const loadingLogs = ref(false);
+const showCreatePaymentModal = ref(false);
+const editingPaymentRequest = ref<PaymentRequest | null>(null);
+const showWorkflowDesignerModal = ref(false);
+const workflowComment = ref('');
+const processingWorkflowAction = ref<WorkflowAction | null>(null);
+const workflowActionError = ref('');
+
+const isAdmin = computed(() => authStore.role === 'admin');
+const vesselNameKey = computed(() => props.vessel?.name || 'EPOCH WIND');
+
+const totalSettlementAmount = computed(() => {
+    return Math.round((currentSummary.value.totalAmountDntt1 || 0) + (currentSummary.value.totalAmountDntt2 || 0));
+});
+
+const settlementPrefill = computed<Partial<PaymentRequest>>(() => ({
+    title: `Quyết toán & ĐNTT - ${vesselNameKey.value}`,
+    payment_type: 'service',
+    amount: totalSettlementAmount.value,
+    beneficiary_name: currentContract.value.beneficiaryInfo?.name || currentContract.value.customerName,
+    bank_account: currentContract.value.beneficiaryInfo?.accountNo || '',
+    bank_name: currentContract.value.beneficiaryInfo?.bank || '',
+    vessel_name: vesselNameKey.value,
+    description: `Đề nghị thanh toán cho tàu ${vesselNameKey.value} theo HĐ ${currentContract.value.agreementNo} (ĐNTT 1: ${currentSummary.value.totalAmountDntt1.toLocaleString('vi-VN')} đ, ĐNTT 2: ${currentSummary.value.totalAmountDntt2.toLocaleString('vi-VN')} đ).`,
+    settlement_metadata: {
+        agreementNo: currentContract.value.agreementNo,
+        serviceOrderNo: currentSummary.value.serviceOrderNo,
+        dntt1: currentSummary.value.totalAmountDntt1,
+        dntt2: currentSummary.value.totalAmountDntt2
+    }
+}));
+
+const selectedPaymentRequest = computed<PaymentRequest | null>(() => {
+    if (vesselRequests.value.length === 0) return null;
+    return (
+        vesselRequests.value.find(r => r.id === selectedPaymentRequestId.value) ||
+        vesselRequests.value[0] ||
+        null
+    );
+});
+
+const defaultWorkflow = computed<ApprovalWorkflow>(() => {
+    return (
+        workflows.value.find(w => w.is_default && w.is_active) ||
+        workflows.value.find(w => w.is_default) ||
+        workflows.value[0] ||
+        DEFAULT_PAYMENT_WORKFLOW
+    );
+});
+
+const selectedRequestWorkflow = computed<ApprovalWorkflow>(() => {
+    if (!selectedPaymentRequest.value) return defaultWorkflow.value;
+    return (
+        workflows.value.find(w => w.id === selectedPaymentRequest.value?.workflow_id) ||
+        defaultWorkflow.value
+    );
+});
+
+const currentRequestStep = computed(() => {
+    if (!selectedPaymentRequest.value?.current_step_id) return null;
+    return (
+        selectedRequestWorkflow.value.steps.find(
+            s => s.id === selectedPaymentRequest.value?.current_step_id
+        ) || null
+    );
+});
+
+const isRequestOwner = computed(() => {
+    return Boolean(
+        selectedPaymentRequest.value &&
+        authStore.user &&
+        selectedPaymentRequest.value.requester_username === authStore.user
+    );
+});
+
+const canApproveSelectedStep = computed(() => {
+    if (!selectedPaymentRequest.value || selectedPaymentRequest.value.status !== 'pending') {
+        return false;
+    }
+    if (!currentRequestStep.value) return false;
+    return PaymentWorkflowEngine.canUserApproveStep(currentRequestStep.value, {
+        username: authStore.user,
+        role: authStore.role
+    });
+});
+
+const canResubmitSelected = computed(() => {
+    if (!selectedPaymentRequest.value) return false;
+    return (
+        (selectedPaymentRequest.value.status === 'draft' || selectedPaymentRequest.value.status === 'returned') &&
+        (isRequestOwner.value || isAdmin.value)
+    );
+});
+
+const canCancelSelected = computed(() => {
+    if (!selectedPaymentRequest.value) return false;
+    return (
+        ['draft', 'pending', 'returned'].includes(selectedPaymentRequest.value.status) &&
+        (isRequestOwner.value || isAdmin.value)
+    );
+});
+
+const hasAnyWorkflowAction = computed(() => {
+    return canApproveSelectedStep.value || canResubmitSelected.value || canCancelSelected.value;
+});
+
+const WORKFLOW_STATUS_META: Record<PaymentRequestStatus, { label: string; badgeClass: string }> = {
+    draft: { label: 'Bản nháp', badgeClass: 'bg-slate-100 text-slate-600' },
+    pending: { label: 'Đang chờ duyệt', badgeClass: 'bg-amber-50 text-amber-600' },
+    approved: { label: 'Đã phê duyệt', badgeClass: 'bg-teal-50 text-teal-600' },
+    rejected: { label: 'Đã từ chối', badgeClass: 'bg-rose-50 text-rose-600' },
+    returned: { label: 'Trả lại chỉnh sửa', badgeClass: 'bg-orange-50 text-orange-600' },
+    cancelled: { label: 'Đã hủy', badgeClass: 'bg-slate-100 text-slate-500' }
+};
+
+const WORKFLOW_ACTION_META: Record<WorkflowAction, { label: string; colorClass: string; icon: string }> = {
+    submit: { label: 'Gửi duyệt', colorClass: 'bg-primary/10 text-primary', icon: 'send' },
+    approve: { label: 'Đã duyệt', colorClass: 'bg-teal-50 text-teal-600', icon: 'check_circle' },
+    reject: { label: 'Từ chối', colorClass: 'bg-rose-50 text-rose-600', icon: 'cancel' },
+    return: { label: 'Trả lại chỉnh sửa', colorClass: 'bg-orange-50 text-orange-600', icon: 'reply' },
+    resubmit: { label: 'Gửi lại đề nghị', colorClass: 'bg-primary/10 text-primary', icon: 'refresh' },
+    cancel: { label: 'Hủy đề nghị', colorClass: 'bg-slate-100 text-slate-600', icon: 'block' }
+};
+
+async function loadSelectedRequestLogs(requestId?: string | null) {
+    if (!requestId) {
+        approvalLogs.value = [];
+        return;
+    }
+    loadingLogs.value = true;
+    try {
+        approvalLogs.value = await PaymentWorkflowService.getApprovalLogs(requestId);
+    } finally {
+        loadingLogs.value = false;
+    }
+}
+
+async function loadWorkflowData() {
+    loadingWorkflowData.value = true;
+    try {
+        const [wfList, reqList] = await Promise.all([
+            PaymentWorkflowService.getWorkflows(),
+            PaymentWorkflowService.getPaymentRequests({ vesselName: vesselNameKey.value })
+        ]);
+        workflows.value = wfList.length > 0 ? wfList : [DEFAULT_PAYMENT_WORKFLOW];
+        vesselRequests.value = reqList;
+        if (reqList.length > 0) {
+            const stillExists = reqList.some(r => r.id === selectedPaymentRequestId.value);
+            if (!stillExists && reqList[0]) {
+                selectedPaymentRequestId.value = reqList[0].id;
+            }
+        } else {
+            selectedPaymentRequestId.value = null;
+        }
+        await loadSelectedRequestLogs(selectedPaymentRequest.value?.id);
+    } catch (err) {
+        console.error('Error loading settlement workflow data:', err);
+    } finally {
+        loadingWorkflowData.value = false;
+    }
+}
+
+watch(
+    () => [props.isOpen, vesselNameKey.value] as const,
+    ([open]) => {
+        if (open) {
+            loadWorkflowData();
+        }
+    },
+    { immediate: true }
+);
+
+watch(
+    () => selectedPaymentRequest.value?.id,
+    (newId) => {
+        workflowActionError.value = '';
+        workflowComment.value = '';
+        loadSelectedRequestLogs(newId);
+    }
+);
+
+function openCreateSettlementPayment() {
+    editingPaymentRequest.value = null;
+    showCreatePaymentModal.value = true;
+}
+
+function openEditSettlementPayment(req: PaymentRequest) {
+    editingPaymentRequest.value = req;
+    showCreatePaymentModal.value = true;
+}
+
+async function handleSettlementPaymentSaved(saved: PaymentRequest) {
+    showCreatePaymentModal.value = false;
+    editingPaymentRequest.value = null;
+    selectedPaymentRequestId.value = saved.id;
+    await loadWorkflowData();
+}
+
+async function handleSettlementWorkflowAction(action: WorkflowAction) {
+    if (!selectedPaymentRequest.value || processingWorkflowAction.value) return;
+
+    if ((action === 'return' || action === 'reject') && !workflowComment.value.trim()) {
+        workflowActionError.value =
+            action === 'return'
+                ? 'Vui lòng nhập lý do trả lại để người đề nghị chỉnh sửa.'
+                : 'Vui lòng nhập lý do từ chối đề nghị thanh toán.';
+        return;
+    }
+
+    workflowActionError.value = '';
+    processingWorkflowAction.value = action;
+    try {
+        const res = await PaymentWorkflowService.executeWorkflowAction(
+            selectedPaymentRequest.value,
+            selectedRequestWorkflow.value,
+            action,
+            {
+                username: authStore.user,
+                displayName: authStore.displayName,
+                role: authStore.role
+            },
+            workflowComment.value.trim() || null
+        );
+
+        if (res.error || !res.request) {
+            workflowActionError.value = res.error || 'Không thể xử lý thao tác.';
+            addToast(workflowActionError.value, 'error');
+            return;
+        }
+
+        addToast('Đã cập nhật trạng thái phê duyệt thành công!', 'success');
+        workflowComment.value = '';
+        await loadWorkflowData();
+    } catch (err: any) {
+        workflowActionError.value = err?.message || 'Lỗi khi xử lý thao tác.';
+        addToast(workflowActionError.value, 'error');
+    } finally {
+        processingWorkflowAction.value = null;
+    }
+}
+
+function formatWorkflowDateTime(iso?: string | null) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
 
 function initBargesFromProps() {
     if (!props.barges || props.barges.length === 0) {
@@ -322,8 +597,26 @@ onMounted(() => {
                         class="px-3 py-1 rounded-lg text-xs font-display font-bold h-6.5 transition-all flex items-center gap-1.5 cursor-pointer"
                         :class="activeTab === 'fuel' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'"
                     >
-                        <span class="material-symbols-outlined text-[13px]">local_gas_station</span>
+                        <span class="material-symbols-outlined text-xs">local_gas_station</span>
                         <span>3. Nhật ký Giá dầu DO</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="activeTab = 'workflow'"
+                        class="px-3 py-1 rounded-lg text-xs font-display font-bold h-6.5 transition-all flex items-center gap-1.5 cursor-pointer"
+                        :class="activeTab === 'workflow' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'"
+                    >
+                        <span class="material-symbols-outlined text-xs">account_tree</span>
+                        <span>4. Trình duyệt & Workflow</span>
+                        <span
+                            v-if="vesselRequests.length > 0"
+                            :class="[
+                                'px-1.5 py-0.5 rounded-full text-xs font-black leading-none',
+                                activeTab === 'workflow' ? 'bg-white text-primary' : 'bg-primary/15 text-primary'
+                            ]"
+                        >
+                            {{ vesselRequests.length }}
+                        </span>
                     </button>
                 </div>
 
@@ -445,6 +738,288 @@ onMounted(() => {
                         </table>
                     </div>
                 </div>
+
+                <!-- TAB 4: TRÌNH DUYỆT & WORKFLOW -->
+                <div v-show="activeTab === 'workflow'" class="space-y-5">
+                    <!-- Top Action Bar -->
+                    <div class="bg-white rounded-3xl p-5 border border-primary/10 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-base font-display font-black text-[#1e293b]">
+                                Trình duyệt Đề nghị Thanh toán — Tàu {{ vesselNameKey }}
+                            </h3>
+                            <p class="text-xs font-semibold text-slate-500 mt-0.5">
+                                Giá trị quyết toán dự kiến (ĐNTT 1 + 2):
+                                <span class="font-black text-primary">{{ totalSettlementAmount.toLocaleString('vi-VN') }} VNĐ</span>
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button
+                                v-if="isAdmin"
+                                type="button"
+                                @click="showWorkflowDesignerModal = true"
+                                class="px-4 py-2 bg-white border border-primary/20 hover:border-primary text-primary font-bold rounded-2xl hover:bg-primary/5 active:scale-95 transition-all text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-base">schema</span>
+                                <span>Thiết kế Workflow</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="openCreateSettlementPayment"
+                                class="px-5 py-2.5 bg-primary text-white font-bold rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-base">add_circle</span>
+                                <span>Tạo đề nghị trình duyệt</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Loading State -->
+                    <div v-if="loadingWorkflowData" class="bg-white rounded-3xl p-8 text-center text-xs font-bold text-slate-400 border border-primary/5">
+                        Đang tải dữ liệu trình duyệt...
+                    </div>
+
+                    <!-- Empty State with Live Workflow Preview -->
+                    <div v-else-if="vesselRequests.length === 0" class="bg-white rounded-3xl p-6 border border-primary/10 shadow-sm space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h4 class="text-sm font-display font-black text-[#1e293b]">
+                                    Chưa có đề nghị thanh toán nào được tạo cho tàu {{ vesselNameKey }}
+                                </h4>
+                                <p class="text-xs font-semibold text-slate-500 mt-0.5">
+                                    Xem trước luồng duyệt mặc định ({{ defaultWorkflow.name }}) cho số tiền {{ totalSettlementAmount.toLocaleString('vi-VN') }} VNĐ:
+                                </p>
+                            </div>
+                        </div>
+                        <WorkflowDiagram
+                            :workflow="defaultWorkflow"
+                            :request="{ amount: totalSettlementAmount, payment_type: 'service' }"
+                        />
+                    </div>
+
+                    <!-- Existing Requests Selector + Detail + Diagram + Logs + Actions -->
+                    <div v-else class="space-y-4">
+                        <!-- Request Pills if multiple -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button
+                                v-for="req in vesselRequests"
+                                :key="req.id"
+                                type="button"
+                                @click="selectedPaymentRequestId = req.id"
+                                :class="[
+                                    'px-3.5 py-2 rounded-2xl border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer',
+                                    selectedPaymentRequest?.id === req.id
+                                        ? 'bg-primary text-white border-primary shadow-sm'
+                                        : 'bg-white text-[#1e293b] border-slate-200 hover:border-primary/40'
+                                ]"
+                            >
+                                <span>{{ req.request_code }}</span>
+                                <span
+                                    :class="[
+                                        'px-2 py-0.5 rounded-full text-xs font-bold',
+                                        selectedPaymentRequest?.id === req.id
+                                            ? 'bg-white/20 text-white'
+                                            : WORKFLOW_STATUS_META[req.status]?.badgeClass
+                                    ]"
+                                >
+                                    {{ WORKFLOW_STATUS_META[req.status]?.label }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <template v-if="selectedPaymentRequest">
+                            <!-- Request Summary Card -->
+                            <div class="bg-white rounded-3xl p-5 border border-primary/10 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                                <div class="space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-[#f1f5f9] text-primary text-xs font-black">
+                                            {{ selectedPaymentRequest.request_code }}
+                                        </span>
+                                        <span
+                                            :class="[
+                                                'px-2.5 py-0.5 rounded-full text-xs font-bold',
+                                                WORKFLOW_STATUS_META[selectedPaymentRequest.status]?.badgeClass
+                                            ]"
+                                        >
+                                            {{ WORKFLOW_STATUS_META[selectedPaymentRequest.status]?.label }}
+                                        </span>
+                                        <span class="text-xs font-semibold text-slate-400">
+                                            • Tạo bởi {{ selectedPaymentRequest.requester_name || selectedPaymentRequest.requester_username }}
+                                        </span>
+                                    </div>
+                                    <h4 class="text-base font-display font-black text-[#1e293b]">
+                                        {{ selectedPaymentRequest.title }}
+                                    </h4>
+                                    <p class="text-xs font-semibold text-slate-500">
+                                        Thụ hưởng: <span class="text-[#1e293b] font-bold">{{ selectedPaymentRequest.beneficiary_name }}</span>
+                                        • STK: <span class="font-mono font-bold text-[#1e293b]">{{ selectedPaymentRequest.bank_account }}</span> ({{ selectedPaymentRequest.bank_name }})
+                                    </p>
+                                </div>
+
+                                <div class="flex items-center gap-3">
+                                    <div class="text-right">
+                                        <p class="text-xs font-bold text-slate-400 uppercase">Số tiền trình duyệt</p>
+                                        <p class="text-xl font-display font-black text-primary">
+                                            {{ Number(selectedPaymentRequest.amount).toLocaleString('vi-VN') }} VNĐ
+                                        </p>
+                                    </div>
+                                    <button
+                                        v-if="(selectedPaymentRequest.status === 'draft' || selectedPaymentRequest.status === 'returned') && (isRequestOwner || isAdmin)"
+                                        type="button"
+                                        @click="openEditSettlementPayment(selectedPaymentRequest)"
+                                        class="px-3.5 py-2 bg-white border border-primary/20 hover:border-primary text-primary font-bold rounded-2xl text-xs flex items-center gap-1 cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-base">edit</span>
+                                        <span>Sửa</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Visual Node Workflow Diagram -->
+                            <div class="bg-white rounded-3xl p-5 border border-primary/10 shadow-sm space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <h4 class="text-sm font-display font-black text-[#1e293b] flex items-center gap-2">
+                                        <span class="material-symbols-outlined text-primary text-lg">account_tree</span>
+                                        <span>Sơ đồ quy trình duyệt ({{ selectedRequestWorkflow.name }})</span>
+                                    </h4>
+                                    <span v-if="currentRequestStep" class="text-xs font-bold text-primary bg-primary/10 px-3 py-1 rounded-full">
+                                        Bước hiện tại: {{ currentRequestStep.name }}
+                                    </span>
+                                </div>
+                                <WorkflowDiagram
+                                    :workflow="selectedRequestWorkflow"
+                                    :current-step-id="selectedPaymentRequest.current_step_id"
+                                    :status="selectedPaymentRequest.status"
+                                    :request="{ amount: selectedPaymentRequest.amount, payment_type: selectedPaymentRequest.payment_type }"
+                                />
+                            </div>
+
+                            <!-- Approval Actions -->
+                            <div v-if="hasAnyWorkflowAction" class="bg-white rounded-3xl p-5 border border-primary/10 shadow-sm space-y-3">
+                                <h4 class="text-sm font-display font-black text-[#1e293b] flex items-center gap-2">
+                                    <span class="material-symbols-outlined text-primary text-lg">fact_check</span>
+                                    <span>Xử lý phê duyệt</span>
+                                </h4>
+
+                                <div
+                                    v-if="workflowActionError"
+                                    class="px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold"
+                                >
+                                    {{ workflowActionError }}
+                                </div>
+
+                                <textarea
+                                    v-model="workflowComment"
+                                    rows="2"
+                                    placeholder="Nhập ý kiến phê duyệt / lý do trả lại hoặc từ chối..."
+                                    class="w-full bg-[#f1f5f9] rounded-2xl px-4 py-2.5 text-xs font-bold text-[#1e293b] border border-transparent focus:border-primary focus:bg-white outline-none transition-all resize-none"
+                                ></textarea>
+
+                                <div class="flex flex-wrap items-center justify-end gap-2.5">
+                                    <button
+                                        v-if="canCancelSelected"
+                                        type="button"
+                                        @click="handleSettlementWorkflowAction('cancel')"
+                                        :disabled="!!processingWorkflowAction"
+                                        class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-2xl text-xs cursor-pointer"
+                                    >
+                                        Hủy đề nghị
+                                    </button>
+                                    <button
+                                        v-if="canApproveSelectedStep"
+                                        type="button"
+                                        @click="handleSettlementWorkflowAction('reject')"
+                                        :disabled="!!processingWorkflowAction"
+                                        class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold rounded-2xl text-xs cursor-pointer"
+                                    >
+                                        Từ chối
+                                    </button>
+                                    <button
+                                        v-if="canApproveSelectedStep"
+                                        type="button"
+                                        @click="handleSettlementWorkflowAction('return')"
+                                        :disabled="!!processingWorkflowAction"
+                                        class="px-4 py-2 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 font-bold rounded-2xl text-xs cursor-pointer"
+                                    >
+                                        Trả lại chỉnh sửa
+                                    </button>
+                                    <button
+                                        v-if="canResubmitSelected"
+                                        type="button"
+                                        @click="handleSettlementWorkflowAction(selectedPaymentRequest.status === 'returned' ? 'resubmit' : 'submit')"
+                                        :disabled="!!processingWorkflowAction"
+                                        class="px-5 py-2.5 bg-primary text-white font-bold rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all text-xs cursor-pointer"
+                                    >
+                                        {{ selectedPaymentRequest.status === 'returned' ? 'Gửi lại duyệt' : 'Gửi duyệt ngay' }}
+                                    </button>
+                                    <button
+                                        v-if="canApproveSelectedStep"
+                                        type="button"
+                                        @click="handleSettlementWorkflowAction('approve')"
+                                        :disabled="!!processingWorkflowAction"
+                                        class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-full shadow-[0_4px_0_0_#0f766e] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#0f766e] active:translate-y-[4px] active:shadow-none transition-all text-xs cursor-pointer"
+                                    >
+                                        {{ processingWorkflowAction === 'approve' ? 'Đang duyệt...' : 'Phê duyệt' }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Approval History Logs -->
+                            <div class="bg-white rounded-3xl p-5 border border-primary/5 shadow-sm space-y-3">
+                                <h4 class="text-sm font-display font-black text-[#1e293b] flex items-center gap-2">
+                                    <span class="material-symbols-outlined text-primary text-lg">history</span>
+                                    <span>Lịch sử phê duyệt ({{ approvalLogs.length }})</span>
+                                </h4>
+                                <div v-if="loadingLogs" class="text-xs font-bold text-slate-400 py-3">Đang tải lịch sử...</div>
+                                <div v-else-if="approvalLogs.length === 0" class="text-xs font-semibold text-slate-400 py-3">
+                                    Chưa có lịch sử thao tác.
+                                </div>
+                                <div v-else class="space-y-2.5">
+                                    <div
+                                        v-for="log in approvalLogs"
+                                        :key="log.id"
+                                        class="flex items-start gap-3 p-3 rounded-2xl bg-[#f8fafc] border border-slate-100 text-xs"
+                                    >
+                                        <span
+                                            :class="[
+                                                'size-8 rounded-full flex items-center justify-center shrink-0',
+                                                WORKFLOW_ACTION_META[log.action]?.colorClass || 'bg-slate-100 text-slate-600'
+                                            ]"
+                                        >
+                                            <span class="material-symbols-outlined text-sm">
+                                                {{ WORKFLOW_ACTION_META[log.action]?.icon || 'info' }}
+                                            </span>
+                                        </span>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    <span class="font-bold text-[#1e293b]">{{ log.actor_name || log.actor_username }}</span>
+                                                    <span v-if="log.actor_role" class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-500 font-bold">
+                                                        {{ getRoleLabel(log.actor_role) }}
+                                                    </span>
+                                                    <span
+                                                        :class="[
+                                                            'px-2 py-0.5 rounded-full font-bold',
+                                                            WORKFLOW_ACTION_META[log.action]?.colorClass || 'bg-slate-100 text-slate-600'
+                                                        ]"
+                                                    >
+                                                        {{ WORKFLOW_ACTION_META[log.action]?.label || log.action }}
+                                                    </span>
+                                                </div>
+                                                <span class="text-slate-400 font-semibold">{{ formatWorkflowDateTime(log.created_at) }}</span>
+                                            </div>
+                                            <p v-if="log.step_name" class="text-slate-500 font-semibold mt-0.5">Bước: {{ log.step_name }}</p>
+                                            <p v-if="log.comment" class="text-[#1e293b] font-semibold mt-1 bg-white px-3 py-1.5 rounded-xl border border-slate-100">
+                                                “{{ log.comment }}”
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
             </div>
 
             <!-- Modal Footer Toolbar -->
@@ -482,6 +1057,59 @@ onMounted(() => {
                         <span v-else class="material-symbols-outlined text-base">download</span>
                         <span>{{ isExporting ? 'Đang kết xuất 8 Sheets...' : 'Xuất Excel Trọn Gói (8 Sheets)' }}</span>
                     </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create / Edit Payment Request Modal -->
+        <PaymentRequestModal
+            :visible="showCreatePaymentModal"
+            :workflows="workflows"
+            :editing-request="editingPaymentRequest"
+            :prefill="settlementPrefill"
+            @close="showCreatePaymentModal = false"
+            @saved="handleSettlementPaymentSaved"
+        />
+
+        <!-- Full-screen Admin Workflow Designer Modal -->
+        <div
+            v-if="showWorkflowDesignerModal && isAdmin"
+            class="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            @click.self="showWorkflowDesignerModal = false"
+        >
+            <div class="bg-[#f0f4f8] w-full max-w-[96vw] h-[92vh] rounded-[2rem] border border-primary/20 shadow-2xl flex flex-col overflow-hidden">
+                <div class="px-6 py-4 bg-white border-b border-primary/10 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="size-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                            <span class="material-symbols-outlined text-xl">schema</span>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-display font-black text-[#1e293b]">
+                                Thiết kế Quy trình Phê duyệt (Visual Workflow Builder)
+                            </h3>
+                            <p class="text-xs font-semibold text-slate-500">
+                                Kéo thả node, nối nhánh điều kiện và xuất bản quy trình áp dụng cho Quyết toán & ĐNTT
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showWorkflowDesignerModal = false"
+                        aria-label="Đóng"
+                        class="size-10 bg-[#f1f5f9] rounded-full flex items-center justify-center text-gray-400 hover:text-red-400 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                    >
+                        <span class="material-symbols-outlined text-xl">close</span>
+                    </button>
+                </div>
+                <div class="flex-1 min-h-0 overflow-y-auto p-4">
+                    <WorkflowBuilder
+                        :workflows="workflows"
+                        :loading="loadingWorkflowData"
+                        @saved="loadWorkflowData"
+                        @deleted="loadWorkflowData"
+                        @default-changed="loadWorkflowData"
+                        @refresh="loadWorkflowData"
+                    />
                 </div>
             </div>
         </div>

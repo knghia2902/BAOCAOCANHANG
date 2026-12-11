@@ -24,7 +24,73 @@ export interface WorkflowStep {
     approverValue: string;
     description?: string;
     slaHours?: number;
+    autoSkipIfRequester?: boolean;
     branches: BranchRule[];
+}
+
+export type WorkflowNodeType =
+    | 'start'
+    | 'approval'
+    | 'parallel'
+    | 'condition'
+    | 'sla_escalation'
+    | 'notification'
+    | 'end_approved'
+    | 'end_rejected';
+
+export interface WorkflowNodeData {
+    approverType?: ApproverType;
+    approverValue?: string;
+    autoSkipIfRequester?: boolean;
+    parallelMode?: 'AND' | 'OR' | 'QUORUM';
+    quorumCount?: number;
+    slaHours?: number;
+    slaAction?: string;
+    notifyChannels?: string[];
+    conditionRule?: BranchRule;
+    description?: string;
+}
+
+export interface WorkflowNode {
+    id: string;
+    type: WorkflowNodeType;
+    label: string;
+    position: { x: number; y: number };
+    data: WorkflowNodeData;
+}
+
+export type WorkflowEdgeHandle = 'default' | 'approve' | 'reject' | 'true' | 'false';
+
+export interface WorkflowEdge {
+    id: string;
+    source: string;
+    target: string;
+    sourceHandle?: WorkflowEdgeHandle;
+    label?: string;
+    color?: string;
+}
+
+export interface WorkflowGraph {
+    nodes: WorkflowNode[];
+    edges: WorkflowEdge[];
+}
+
+export interface GraphValidationIssue {
+    nodeId?: string;
+    message: string;
+    severity: 'error' | 'warning';
+}
+
+export interface GraphValidationResult {
+    valid: boolean;
+    errors: GraphValidationIssue[];
+}
+
+export interface GraphSimulationResult {
+    visitedNodeIds: string[];
+    visitedEdgeIds: string[];
+    outcome: 'approved' | 'rejected' | 'incomplete';
+    steps: string[];
 }
 
 export interface ApprovalWorkflow {
@@ -35,6 +101,9 @@ export interface ApprovalWorkflow {
     is_active: boolean;
     is_default: boolean;
     steps: WorkflowStep[];
+    graph?: WorkflowGraph;
+    version?: number;
+    workflow_status?: 'draft' | 'published';
     created_by?: string | null;
     created_at?: string;
     updated_at?: string;
@@ -67,6 +136,8 @@ export interface PaymentRequest {
     bank_name: string;
     description?: string | null;
     attachments?: PaymentAttachment[];
+    vessel_name?: string | null;
+    settlement_metadata?: Record<string, any>;
     workflow_id: string | null;
     current_step_id: string | null;
     current_step_order: number | null;

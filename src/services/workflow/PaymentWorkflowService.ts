@@ -22,6 +22,8 @@ export const DEFAULT_PAYMENT_WORKFLOW: ApprovalWorkflow = {
     module: 'payment_request',
     is_active: true,
     is_default: true,
+    version: 1,
+    workflow_status: 'published',
     created_by: 'system',
     steps: [
         {
@@ -63,19 +65,148 @@ export const DEFAULT_PAYMENT_WORKFLOW: ApprovalWorkflow = {
             slaHours: 48,
             branches: []
         }
-    ]
+    ],
+    graph: {
+        nodes: [
+            {
+                id: 'node_start',
+                type: 'start',
+                label: 'Bắt đầu',
+                position: { x: 80, y: 200 },
+                data: { description: 'Khởi tạo đề nghị thanh toán' }
+            },
+            {
+                id: 'step_1',
+                type: 'approval',
+                label: 'Kế toán / Nhân viên kiểm tra',
+                position: { x: 320, y: 200 },
+                data: {
+                    approverType: 'role',
+                    approverValue: 'staff',
+                    slaHours: 24,
+                    autoSkipIfRequester: false,
+                    description: 'Kiểm tra chứng từ, hóa đơn và thông tin thụ hưởng'
+                }
+            },
+            {
+                id: 'node_cond_amount',
+                type: 'condition',
+                label: 'Kiểm tra giá trị >= 50tr',
+                position: { x: 600, y: 200 },
+                data: {
+                    conditionRule: {
+                        id: 'rule_cond_amount',
+                        field: 'amount',
+                        operator: 'gte',
+                        value: 50000000,
+                        targetType: 'step',
+                        targetStepId: 'step_2',
+                        label: 'Số tiền >= 50.000.000đ'
+                    }
+                }
+            },
+            {
+                id: 'step_2',
+                type: 'approval',
+                label: 'Giám đốc / Admin phê duyệt',
+                position: { x: 880, y: 100 },
+                data: {
+                    approverType: 'role',
+                    approverValue: 'admin',
+                    slaHours: 48,
+                    autoSkipIfRequester: false,
+                    description: 'Phê duyệt cuối cùng cho đề nghị thanh toán giá trị lớn'
+                }
+            },
+            {
+                id: 'node_end_approved',
+                type: 'end_approved',
+                label: 'Đã duyệt',
+                position: { x: 1160, y: 200 },
+                data: { description: 'Hoàn tất phê duyệt đề nghị thanh toán' }
+            },
+            {
+                id: 'node_end_rejected',
+                type: 'end_rejected',
+                label: 'Từ chối',
+                position: { x: 600, y: 400 },
+                data: { description: 'Đề nghị thanh toán bị từ chối' }
+            }
+        ],
+        edges: [
+            {
+                id: 'edge_start_step1',
+                source: 'node_start',
+                target: 'step_1',
+                sourceHandle: 'default'
+            },
+            {
+                id: 'edge_step1_cond',
+                source: 'step_1',
+                target: 'node_cond_amount',
+                sourceHandle: 'approve',
+                label: 'Duyệt'
+            },
+            {
+                id: 'edge_step1_reject',
+                source: 'step_1',
+                target: 'node_end_rejected',
+                sourceHandle: 'reject',
+                label: 'Từ chối'
+            },
+            {
+                id: 'edge_cond_true',
+                source: 'node_cond_amount',
+                target: 'step_2',
+                sourceHandle: 'true',
+                label: 'Đúng (>= 50tr)'
+            },
+            {
+                id: 'edge_cond_false',
+                source: 'node_cond_amount',
+                target: 'node_end_approved',
+                sourceHandle: 'false',
+                label: 'Sai (< 50tr)'
+            },
+            {
+                id: 'edge_step2_approve',
+                source: 'step_2',
+                target: 'node_end_approved',
+                sourceHandle: 'approve',
+                label: 'Duyệt'
+            },
+            {
+                id: 'edge_step2_reject',
+                source: 'step_2',
+                target: 'node_end_rejected',
+                sourceHandle: 'reject',
+                label: 'Từ chối'
+            }
+        ]
+    }
 };
 
 export interface PaymentRequestFilters {
     status?: PaymentRequestStatus | 'all';
     requesterUsername?: string;
+    vesselName?: string;
     search?: string;
 }
 
 function normalizeWorkflow(row: any): ApprovalWorkflow {
+    const graph = row?.graph && Array.isArray(row.graph.nodes)
+        ? {
+            nodes: row.graph.nodes,
+            edges: Array.isArray(row.graph.edges) ? row.graph.edges : []
+        }
+        : undefined;
+
     return {
         ...row,
-        steps: Array.isArray(row?.steps) ? row.steps : []
+        steps: Array.isArray(row?.steps) ? row.steps : [],
+        graph,
+        version: typeof row?.version === 'number' ? row.version : 1,
+        workflow_status: row?.workflow_status || 'published'
     };
 }
 
@@ -83,7 +214,10 @@ function normalizePaymentRequest(row: any): PaymentRequest {
     return {
         ...row,
         amount: Number(row?.amount ?? 0),
-        attachments: Array.isArray(row?.attachments) ? row.attachments : []
+        attachments: Array.isArray(row?.attachments) ? row.attachments : [],
+        settlement_metadata: row?.settlement_metadata && typeof row.settlement_metadata === 'object'
+            ? row.settlement_metadata
+            : {}
     };
 }
 
@@ -309,6 +443,10 @@ export const PaymentWorkflowService = {
 
             if (filters?.requesterUsername) {
                 query = query.eq('requester_username', filters.requesterUsername);
+            }
+
+            if (filters?.vesselName) {
+                query = query.eq('vessel_name', filters.vesselName);
             }
 
             const { data, error } = await query;

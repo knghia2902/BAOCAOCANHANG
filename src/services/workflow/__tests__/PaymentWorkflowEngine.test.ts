@@ -5,6 +5,7 @@ import type {
     ApprovalWorkflow,
     BranchRule,
     PaymentRequest,
+    WorkflowGraph,
     WorkflowStep
 } from '@/types/paymentWorkflow';
 
@@ -146,7 +147,7 @@ describe('PaymentWorkflowEngine', () => {
             );
             expect(res.outcome).toBe('next_step');
             expect(res.nextStep?.id).toBe('step_2');
-            expect(res.matchedRule?.id).toBe('rule_1_high');
+            expect(res.matchedRule?.id).toBe('rule_cond_amount');
         });
 
         it('short-circuits to approved when amount < 50,000,000', () => {
@@ -157,12 +158,12 @@ describe('PaymentWorkflowEngine', () => {
             );
             expect(res.outcome).toBe('approved');
             expect(res.nextStep).toBeNull();
-            expect(res.matchedRule?.id).toBe('rule_1_low');
         });
 
-        it('supports reject branch outcome', () => {
+        it('supports reject branch outcome on legacy steps-only workflow', () => {
             const workflow: ApprovalWorkflow = {
                 ...DEFAULT_PAYMENT_WORKFLOW,
+                graph: undefined,
                 steps: [
                     {
                         id: 's1',
@@ -193,8 +194,8 @@ describe('PaymentWorkflowEngine', () => {
             expect(res.matchedRule?.id).toBe('r_reject');
         });
 
-        it('approves immediately when workflow has no steps', () => {
-            const emptyWf: ApprovalWorkflow = { ...DEFAULT_PAYMENT_WORKFLOW, steps: [] };
+        it('approves immediately when legacy workflow has no steps and no graph', () => {
+            const emptyWf: ApprovalWorkflow = { ...DEFAULT_PAYMENT_WORKFLOW, graph: undefined, steps: [] };
             const res = PaymentWorkflowEngine.resolveNextStep(emptyWf, null, {
                 amount: 1000,
                 payment_type: 'general'
@@ -224,6 +225,7 @@ describe('PaymentWorkflowEngine', () => {
         it('prevents infinite loops when branch rules form a cycle', () => {
             const cyclicWf: ApprovalWorkflow = {
                 ...DEFAULT_PAYMENT_WORKFLOW,
+                graph: undefined,
                 steps: [
                     {
                         id: 's1',
@@ -470,6 +472,208 @@ describe('PaymentWorkflowEngine', () => {
         it('generates DNTT-YYYYMMDD-XXXX format', () => {
             const code = PaymentWorkflowService.generateRequestCode(new Date(2026, 11, 11));
             expect(code).toMatch(/^DNTT-20261211-\d{4}$/);
+        });
+    });
+
+    describe('validateWorkflowGraph', () => {
+        it('validates the built-in DEFAULT_PAYMENT_WORKFLOW graph as valid with 0 errors', () => {
+            const res = PaymentWorkflowEngine.validateWorkflowGraph(DEFAULT_PAYMENT_WORKFLOW.graph!);
+            expect(res.valid).toBe(true);
+            expect(res.errors).toHaveLength(0);
+        });
+
+        it('detects missing start, missing end_approved, orphan nodes, missing condition edges, and missing approverValue', () => {
+            const badGraph: WorkflowGraph = {
+                nodes: [
+                    {
+                        id: 'n_approval',
+                        type: 'approval',
+                        label: 'Duyệt không người',
+                        position: { x: 100, y: 100 },
+                        data: { approverType: 'role', approverValue: '' }
+                    },
+                    {
+                        id: 'n_cond',
+                        type: 'condition',
+                        label: 'Điều kiện thiếu nhánh',
+                        position: { x: 300, y: 100 },
+                        data: {}
+                    }
+                ],
+                edges: []
+            };
+
+            const res = PaymentWorkflowEngine.validateWorkflowGraph(badGraph);
+            expect(res.valid).toBe(false);
+            expect(res.errors.some(e => e.severity === 'error' && e.message.includes('Bắt đầu'))).toBe(true);
+            expect(res.errors.some(e => e.severity === 'error' && e.message.includes('Đã duyệt'))).toBe(true);
+            expect(res.errors.some(e => e.nodeId === 'n_approval' && e.severity === 'error')).toBe(true);
+            expect(res.errors.some(e => e.nodeId === 'n_cond' && e.severity === 'error')).toBe(true);
+        });
+
+        it('detects unreachable orphan nodes', () => {
+            const graphWithOrphan: WorkflowGraph = {
+                nodes: [
+                    { id: 's', type: 'start', label: 'Start', position: { x: 0, y: 0 }, data: {} },
+                    { id: 'e', type: 'end_approved', label: 'End', position: { x: 200, y: 0 }, data: {} },
+                    {
+                        id: 'orphan',
+                        type: 'notification',
+                        label: 'Thông báo cô lập',
+                        position: { x: 100, y: 200 },
+                        data: {}
+                    }
+                ],
+                edges: [{ id: 'e1', source: 's', target: 'e', sourceHandle: 'default' }]
+            };
+
+            const res = PaymentWorkflowEngine.validateWorkflowGraph(graphWithOrphan);
+            expect(res.valid).toBe(false);
+            expect(res.errors.some(e => e.nodeId === 'orphan')).toBe(true);
+        });
+    });
+
+    describe('simulateWorkflowGraph', () => {
+        it('simulates low-amount path through default graph', () => {
+            const sim = PaymentWorkflowEngine.simulateWorkflowGraph(DEFAULT_PAYMENT_WORKFLOW.graph!, {
+                amount: 20000000,
+                payment_type: 'general'
+            });
+            expect(sim.outcome).toBe('approved');
+            expect(sim.visitedNodeIds).toEqual(['node_start', 'step_1', 'node_cond_amount', 'node_end_approved']);
+            expect(sim.visitedEdgeIds).toEqual(['edge_start_step1', 'edge_step1_cond', 'edge_cond_false']);
+            expect(sim.steps).toEqual(['Kế toán / Nhân viên kiểm tra']);
+        });
+
+        it('simulates high-amount path through default graph', () => {
+            const sim = PaymentWorkflowEngine.simulateWorkflowGraph(DEFAULT_PAYMENT_WORKFLOW.graph!, {
+                amount: 80000000,
+                payment_type: 'general'
+            });
+            expect(sim.outcome).toBe('approved');
+            expect(sim.visitedNodeIds).toEqual([
+                'node_start',
+                'step_1',
+                'node_cond_amount',
+                'step_2',
+                'node_end_approved'
+            ]);
+            expect(sim.visitedEdgeIds).toEqual([
+                'edge_start_step1',
+                'edge_step1_cond',
+                'edge_cond_true',
+                'edge_step2_approve'
+            ]);
+            expect(sim.steps).toEqual(['Kế toán / Nhân viên kiểm tra', 'Giám đốc / Admin phê duyệt']);
+        });
+
+        it('returns incomplete when graph has no start node', () => {
+            const sim = PaymentWorkflowEngine.simulateWorkflowGraph({ nodes: [], edges: [] }, {
+                amount: 1000,
+                payment_type: 'general'
+            });
+            expect(sim.outcome).toBe('incomplete');
+            expect(sim.visitedNodeIds).toEqual([]);
+        });
+    });
+
+    describe('autoSkipIfRequester', () => {
+        const fixedNow = '2026-12-11T15:00:00.000Z';
+
+        it('skips initial step on submit when autoSkipIfRequester is enabled and requester matches approver', () => {
+            const wf: ApprovalWorkflow = {
+                ...DEFAULT_PAYMENT_WORKFLOW,
+                graph: {
+                    nodes: [
+                        { id: 'node_start', type: 'start', label: 'Start', position: { x: 0, y: 0 }, data: {} },
+                        {
+                            id: 'step_1',
+                            type: 'approval',
+                            label: 'Kế toán kiểm tra',
+                            position: { x: 200, y: 0 },
+                            data: { approverType: 'role', approverValue: 'staff', autoSkipIfRequester: true }
+                        },
+                        {
+                            id: 'step_2',
+                            type: 'approval',
+                            label: 'Admin duyệt',
+                            position: { x: 400, y: 0 },
+                            data: { approverType: 'role', approverValue: 'admin', autoSkipIfRequester: false }
+                        },
+                        { id: 'node_end', type: 'end_approved', label: 'Done', position: { x: 600, y: 0 }, data: {} }
+                    ],
+                    edges: [
+                        { id: 'e1', source: 'node_start', target: 'step_1', sourceHandle: 'default' },
+                        { id: 'e2', source: 'step_1', target: 'step_2', sourceHandle: 'approve' },
+                        { id: 'e3', source: 'step_2', target: 'node_end', sourceHandle: 'approve' }
+                    ]
+                }
+            };
+
+            const req = makeRequest({ status: 'draft', requester_username: 'ketoan1' });
+            const res = PaymentWorkflowEngine.applyAction(
+                wf,
+                req,
+                'submit',
+                { username: 'ketoan1', role: 'staff' },
+                'Tự nộp',
+                fixedNow
+            );
+
+            expect(res.requestUpdates.status).toBe('pending');
+            expect(res.requestUpdates.current_step_id).toBe('step_2');
+            expect(res.logEntry.metadata?.skippedStepIds).toEqual(['step_1']);
+        });
+
+        it('skips subsequent user-assigned step when requester is the assigned approver and autoSkipIfRequester is true', () => {
+            const wf: ApprovalWorkflow = {
+                ...DEFAULT_PAYMENT_WORKFLOW,
+                graph: {
+                    nodes: [
+                        { id: 'node_start', type: 'start', label: 'Start', position: { x: 0, y: 0 }, data: {} },
+                        {
+                            id: 'step_1',
+                            type: 'approval',
+                            label: 'Kế toán kiểm tra',
+                            position: { x: 200, y: 0 },
+                            data: { approverType: 'role', approverValue: 'staff', autoSkipIfRequester: false }
+                        },
+                        {
+                            id: 'step_2',
+                            type: 'approval',
+                            label: 'Ngọc Ánh duyệt',
+                            position: { x: 400, y: 0 },
+                            data: { approverType: 'user', approverValue: 'ngocanh', autoSkipIfRequester: true }
+                        },
+                        { id: 'node_end', type: 'end_approved', label: 'Done', position: { x: 600, y: 0 }, data: {} }
+                    ],
+                    edges: [
+                        { id: 'e1', source: 'node_start', target: 'step_1', sourceHandle: 'default' },
+                        { id: 'e2', source: 'step_1', target: 'step_2', sourceHandle: 'approve' },
+                        { id: 'e3', source: 'step_2', target: 'node_end', sourceHandle: 'approve' }
+                    ]
+                }
+            };
+
+            const req = makeRequest({
+                status: 'pending',
+                current_step_id: 'step_1',
+                current_step_order: 1,
+                requester_username: 'ngocanh'
+            });
+
+            const res = PaymentWorkflowEngine.applyAction(
+                wf,
+                req,
+                'approve',
+                { username: 'ketoan1', role: 'staff' },
+                'OK',
+                fixedNow
+            );
+
+            expect(res.requestUpdates.status).toBe('approved');
+            expect(res.requestUpdates.current_step_id).toBeNull();
+            expect(res.logEntry.metadata?.skippedStepIds).toEqual(['step_2']);
         });
     });
 });

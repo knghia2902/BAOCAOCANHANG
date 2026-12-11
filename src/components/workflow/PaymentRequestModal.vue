@@ -11,6 +11,7 @@ const props = defineProps<{
     visible: boolean;
     workflows: ApprovalWorkflow[];
     editingRequest?: PaymentRequest | null;
+    prefill?: Partial<PaymentRequest> | null;
 }>();
 
 const emit = defineEmits<{
@@ -95,6 +96,17 @@ const resetForm = () => {
             description: props.editingRequest.description || '',
             workflow_id: props.editingRequest.workflow_id || defaultWorkflow.value.id
         };
+    } else if (props.prefill) {
+        form.value = {
+            title: props.prefill.title || '',
+            payment_type: props.prefill.payment_type || 'general',
+            amount: Number(props.prefill.amount) || 0,
+            beneficiary_name: props.prefill.beneficiary_name || '',
+            bank_account: props.prefill.bank_account || '',
+            bank_name: props.prefill.bank_name || '',
+            description: props.prefill.description || '',
+            workflow_id: props.prefill.workflow_id || defaultWorkflow.value.id
+        };
     } else {
         form.value = {
             title: '',
@@ -176,6 +188,8 @@ const handleSave = async (submitNow: boolean) => {
         } else {
             savedRequest = await PaymentWorkflowService.createPaymentRequest({
                 ...payload,
+                vessel_name: props.prefill?.vessel_name ?? null,
+                settlement_metadata: props.prefill?.settlement_metadata ?? {},
                 attachments: [],
                 current_step_id: null,
                 current_step_order: null,
