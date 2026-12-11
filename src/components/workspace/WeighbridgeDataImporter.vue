@@ -1184,10 +1184,6 @@ const historyTotalPages = computed(() => {
     return Math.max(1, Math.ceil(filteredHistoryTrips.value.length / itemsPerPage.value));
 });
 
-const historyTotalWeightTons = computed(() => {
-    return filteredHistoryTrips.value.reduce((sum, t) => sum + tripWeightTons(t), 0);
-});
-
 // CRUD Phiếu cân (Thêm / Sửa / Xóa / Xóa hết)
 const showTicketDialog = ref(false);
 const editingTicket = ref<CSVRecord | null>(null);
@@ -1970,7 +1966,7 @@ async function exportHistoryTrips() {
                             : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                     ]"
                 >
-                    <span>1. Phiếu cân ({{ csvRecords.length }})</span>
+                    <span>1. Phiếu cân</span>
                 </button>
                 <button
                     type="button"
@@ -1982,38 +1978,7 @@ async function exportHistoryTrips() {
                             : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                     ]"
                 >
-                    <span>2. Sổ theo dõi ({{ existingTrips.length }})</span>
-                </button>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <!-- Lối tắt chuyển nhanh sang 3 báo cáo (Nút Toolbar Mục 6 DESIGN.md) -->
-                <button
-                    type="button"
-                    @click="emit('view-shipment')"
-                    class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="Mở Báo cáo lô hàng (các xe có Mã lệnh)"
-                >
-                    <span class="material-symbols-outlined text-sm">monitoring</span>
-                    Báo cáo lô hàng
-                </button>
-                <button
-                    type="button"
-                    @click="emit('view-inventory')"
-                    class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="Mở Báo cáo tồn kho 4 kho"
-                >
-                    <span class="material-symbols-outlined text-sm">warehouse</span>
-                    Báo cáo tồn kho
-                </button>
-                <button
-                    type="button"
-                    @click="emit('view-deheus')"
-                    class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="Mở Báo cáo Phân bổ De Heus"
-                >
-                    <span class="material-symbols-outlined text-sm">call_split</span>
-                    Phân bổ De Heus
+                    <span>2. Sổ theo dõi</span>
                 </button>
             </div>
         </div>
@@ -2085,7 +2050,7 @@ async function exportHistoryTrips() {
                                             : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                                     ]"
                                 >
-                                    Tất cả ({{ existingTrips.length }})
+                                    Tất cả
                                 </button>
                                 <button
                                     type="button"
@@ -2098,7 +2063,7 @@ async function exportHistoryTrips() {
                                     ]"
                                     title="Đầu cân 1 - File 1 (xxxxxx/26A): Nhập kho & Nhập thẳng"
                                 >
-                                    Đầu cân 1 · 26A ({{ historyScaleStats.FILE_1.count }})
+                                    Đầu cân 1 · 26A
                                 </button>
                                 <button
                                     type="button"
@@ -2111,11 +2076,8 @@ async function exportHistoryTrips() {
                                     ]"
                                     title="Đầu cân 2 - File 2 (xxxxxx/26B): Xuất kho & Xuất thẳng"
                                 >
-                                    Đầu cân 2 · 26B ({{ historyScaleStats.FILE_2.count }})
+                                    Đầu cân 2 · 26B
                                 </button>
-                            </div>
-                            <div class="h-7 px-2.5 bg-slate-50 border border-slate-200 text-slate-600 rounded-[8px] text-xs font-bold flex items-center">
-                                {{ filteredHistoryTrips.length.toLocaleString() }} chuyến
                             </div>
                             <div
                                 v-if="historyFromDate || historyToDate"
@@ -2307,9 +2269,6 @@ async function exportHistoryTrips() {
 
                         <!-- Actions for Tab 2: Sổ theo dõi -->
                         <template v-else>
-                            <div class="h-7 px-2.5 bg-teal-50 rounded-[8px] border border-teal-200 text-teal-700 flex items-center font-bold text-xs">
-                                KL: {{ historyTotalWeightTons.toFixed(2) }}t
-                            </div>
                             <button
                                 v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'delete')"
                                 type="button"
@@ -2318,7 +2277,7 @@ async function exportHistoryTrips() {
                                 class="h-7 px-3 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-[8px] hover:bg-red-100 active:scale-[0.98] transition-all flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
                             >
                                 <span class="material-symbols-outlined text-[14px]">delete_forever</span>
-                                Xóa lịch sử
+                                Xóa
                             </button>
                             <button
                                 v-if="authStore.role === 'admin' || hasDetailPermission('allocator', 'al_data_manage', 'create')"

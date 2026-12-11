@@ -839,40 +839,6 @@ const filteredAllBarges = computed(() => {
     return list;
 });
 
-const availableVesselMonths = computed(() => {
-    const vessel = activeVessel.value;
-    if (!vessel || !vesselBargesSummary.value) return [];
-    
-    const months = new Set<string>();
-    const isDeHeus = isDeHeusVessel(vessel);
-    vesselBargesSummary.value.forEach(b => {
-        if (isDeHeus) {
-            const shouldBeLocked = selectedVesselStatusTab.value === 'done';
-            if (Boolean(b.locked) !== shouldBeLocked) return;
-        }
-        const dates = [b.dateStart, b.dateEnd].filter(Boolean);
-        dates.forEach(dStr => {
-            const date = new Date(dStr!);
-            if (!isNaN(date.getTime())) {
-                const mm = String(date.getMonth() + 1).padStart(2, '0');
-                const yyyy = date.getFullYear();
-                months.add(`${mm}/${yyyy}`);
-            }
-        });
-    });
-    
-    return Array.from(months).sort((a, b) => {
-        const partsA = a.split('/');
-        const partsB = b.split('/');
-        const mA = Number(partsA[0]) || 0;
-        const yA = Number(partsA[1]) || 0;
-        const mB = Number(partsB[0]) || 0;
-        const yB = Number(partsB[1]) || 0;
-        if (yA !== yB) return yB - yA;
-        return mB - mA;
-    });
-});
-
 const filteredVesselBarges = computed<BargeSummary[]>(() => {
     let list = vesselBargesSummary.value;
     
@@ -5425,8 +5391,8 @@ defineExpose({
                                             <th class="pl-24 pr-3 py-2 bg-gray-50 text-center w-[216px]">Thuộc Tàu</th>
                                             <th class="pl-36 pr-0 py-2 bg-gray-50">Thời gian bắt đầu</th>
                                             <th class="pl-1 pr-2 py-2 bg-gray-50">Thời gian kết thúc</th>
-                                            <th class="px-3 py-2 bg-gray-50 text-center">Trạng thái</th>
-                                            <th class="px-3 py-2 text-center w-28 bg-gray-50">Thao tác</th>
+                                            <th class="px-3 py-2 bg-gray-50 text-center w-20">Trạng thái</th>
+                                            <th class="px-3 py-2 text-center w-20 bg-gray-50">Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-gray-100 text-[#1e293b]/90">
@@ -5475,7 +5441,6 @@ defineExpose({
                         <div class="flex flex-wrap items-center justify-between bg-white rounded-[24px] p-4 soft-shadow border border-primary/5 gap-3">
                             <div class="flex items-center gap-3">
                                 <div>
-                                    <div class="text-xs uppercase font-black tracking-widest text-primary mb-0.5">Báo cáo tổng hợp tàu</div>
                                     <h1 class="text-base font-black text-[#1e293b] flex items-center gap-1.5 flex-wrap">
                                         <span @click="activeVesselId = null; activeBargeId = null" class="text-gray-400 hover:text-primary cursor-pointer transition-colors flex items-center gap-0.5" title="Quay lại Tổng quan"><span class="material-symbols-outlined text-base">home</span>Tổng quan</span>
                                         <span class="text-gray-300">&rsaquo;</span>
@@ -5613,21 +5578,6 @@ defineExpose({
                                         <span class="material-symbols-outlined text-xs">close</span>
                                     </button>
                                 </div>
-                                
-                                <!-- Month Filter for Barges -->
-                                <div v-if="availableVesselMonths.length > 0" class="relative min-w-[200px] flex items-center">
-                                    <span class="material-symbols-outlined absolute left-3 text-gray-400 text-sm">calendar_month</span>
-                                    <select 
-                                        v-model="vesselFilterMonth" 
-                                        class="w-full pl-9 pr-8 py-1.5 bg-white border border-gray-200 rounded-[12px] text-xs font-bold focus:outline-none focus:border-primary cursor-pointer appearance-none"
-                                    >
-                                        <option value="">Tất cả các tháng (Thời gian)</option>
-                                        <option v-for="month in availableVesselMonths" :key="month" :value="month">
-                                            Tháng {{ month }}
-                                        </option>
-                                    </select>
-                                    <span class="material-symbols-outlined absolute right-3 text-gray-400 text-sm pointer-events-none">expand_more</span>
-                                </div>
                             </div>
 
                             <div v-if="loadingVesselSummary" class="text-center py-10 flex flex-col items-center justify-center text-gray-400 text-xs gap-2">
@@ -5650,8 +5600,8 @@ defineExpose({
                                             <th class="px-3 py-2 text-right text-primary bg-gray-50">Tổng khối lượng (Net - kg)</th>
                                             <th class="px-3 py-2 bg-gray-50">Thời gian bắt đầu</th>
                                             <th class="px-3 py-2 bg-gray-50">Thời gian kết thúc</th>
-                                            <th class="px-3 py-2 bg-gray-50 text-center">Trạng thái</th>
-                                            <th class="px-3 py-2 text-center w-28 bg-gray-50">Thao tác</th>
+                                            <th class="px-3 py-2 bg-gray-50 text-center w-20">Trạng thái</th>
+                                            <th class="px-3 py-2 text-center w-20 bg-gray-50">Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-gray-100 text-[#1e293b]/90">
@@ -5663,19 +5613,29 @@ defineExpose({
                                             <td class="px-3 py-2 text-gray-700 whitespace-nowrap">{{ formatDateTimeStr(b.dateStart) || '-' }}</td>
                                             <td class="px-3 py-2 text-gray-700 whitespace-nowrap">{{ formatDateTimeStr(b.dateEnd) || '-' }}</td>
                                             <td class="px-3 py-2 text-center">
-                                                <span v-if="b.locked" class="inline-flex px-2.5 py-0.5 bg-red-50 text-red-600 border border-red-200 rounded-full text-xs font-bold items-center gap-1 whitespace-nowrap">
-                                                    <span class="material-symbols-outlined text-xs">lock</span> Khóa
+                                                <span
+                                                    v-if="b.locked"
+                                                    class="size-8 rounded-full inline-flex items-center justify-center bg-rose-50 text-rose-500 border border-rose-200"
+                                                    title="Đã khóa"
+                                                >
+                                                    <span class="material-symbols-outlined text-[16px]">lock</span>
                                                 </span>
-                                                <span v-else class="inline-flex px-2.5 py-0.5 bg-teal-50 text-teal-600 border border-teal-200 rounded-full text-xs font-bold items-center gap-1 whitespace-nowrap">
-                                                    <span class="material-symbols-outlined text-xs">lock_open</span> Mở
+                                                <span
+                                                    v-else
+                                                    class="size-8 rounded-full inline-flex items-center justify-center bg-teal-50 text-teal-600 border border-teal-200"
+                                                    title="Đang mở"
+                                                >
+                                                    <span class="material-symbols-outlined text-[16px]">lock_open</span>
                                                 </span>
                                             </td>
                                             <td class="px-3 py-2 text-center">
-                                                <button 
-                                                    @click="selectBarge(activeVesselId!, b.id)" 
-                                                    class="px-2.5 py-1 bg-primary text-white font-bold rounded-[12px] text-xs hover:scale-[1.05] transition-all whitespace-nowrap"
+                                                <button
+                                                    type="button"
+                                                    @click="selectBarge(activeVesselId!, b.id)"
+                                                    class="size-8 rounded-full inline-flex items-center justify-center bg-primary/10 text-primary hover:bg-primary hover:text-white active:scale-95 transition-all cursor-pointer"
+                                                    title="Xem chi tiết"
                                                 >
-                                                    Xem chi tiết
+                                                    <span class="material-symbols-outlined text-[16px]">visibility</span>
                                                 </button>
                                             </td>
                                         </tr>
