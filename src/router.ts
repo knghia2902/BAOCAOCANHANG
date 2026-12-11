@@ -57,6 +57,12 @@ const router = createRouter({
             meta: { requiresAuth: true, toolId: 'warehouse' }
         },
         {
+            path: '/tools/payment-workflow',
+            name: 'tools-payment-workflow',
+            component: () => import('./views/tools/PaymentWorkflowView.vue'),
+            meta: { requiresAuth: true, toolId: 'payment_workflow' }
+        },
+        {
             path: '/split',
             name: 'split-allocator',
             component: () => import('./views/tools/SplitAllocatorView.vue'),

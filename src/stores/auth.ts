@@ -63,7 +63,7 @@ try {
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
     admin: {
         label: DEFAULT_ROLE_LABELS.admin,
-        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'converter', 'merger', 'ocr'],
+        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'converter', 'merger', 'ocr', 'payment_workflow'],
         description: 'Quản trị viên toàn quyền hệ thống',
         canCreate: true,
         canUpdate: true,
@@ -81,7 +81,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
     },
     staff: {
         label: DEFAULT_ROLE_LABELS.staff,
-        tools: ['converter', 'merger', 'ocr', 'minutes', 'categories'],
+        tools: ['converter', 'merger', 'ocr', 'minutes', 'categories', 'payment_workflow'],
         description: 'Nhân viên văn phòng, xử lý tài liệu Excel/PDF và biên bản',
         canCreate: true,
         canUpdate: true,
@@ -93,7 +93,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
     },
     operator: {
         label: DEFAULT_ROLE_LABELS.operator,
-        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories'],
+        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'payment_workflow'],
         description: 'Nhân viên vận hành, quản lý nguồn tàu, dữ liệu cân và báo cáo',
         canCreate: true,
         canUpdate: true,
@@ -116,7 +116,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
     },
     viewer: {
         label: DEFAULT_ROLE_LABELS.viewer,
-        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'categories'],
+        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'categories', 'payment_workflow'],
         description: 'Tài khoản giám sát, chỉ xem dữ liệu và báo cáo sản lượng',
         canCreate: false,
         canUpdate: false,

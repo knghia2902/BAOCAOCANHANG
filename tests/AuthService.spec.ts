@@ -159,7 +159,8 @@ describe('Permission Schema & Authorization Guards', () => {
             'merger',
             'ocr',
             'minutes',
-            'categories'
+            'categories',
+            'payment_workflow'
         ]);
     });
 
