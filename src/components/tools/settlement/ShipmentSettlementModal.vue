@@ -540,7 +540,7 @@ onMounted(() => {
 <template>
     <div
         v-if="isOpen"
-        class="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        class="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
     >
         <div
             class="bg-background-light w-full max-w-6xl max-h-[92vh] rounded-[2rem] border border-primary/20 shadow-2xl flex flex-col overflow-hidden"
@@ -1082,7 +1082,7 @@ onMounted(() => {
         <!-- Full-screen Admin Workflow Designer Modal -->
         <div
             v-if="showWorkflowDesignerModal && isAdmin"
-            class="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            class="fixed inset-0 z-[130] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
             @click.self="showWorkflowDesignerModal = false"
         >
             <div class="bg-[#f0f4f8] w-full max-w-[96vw] h-[92vh] rounded-[2rem] border border-primary/20 shadow-2xl flex flex-col overflow-hidden">
