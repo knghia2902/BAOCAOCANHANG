@@ -545,6 +545,7 @@ const SUBSYSTEM_ORDER = [
     'split',
     'vehicles',
     'minutes',
+    'payment_workflow',
     'categories'
 ] as const;
 
@@ -598,6 +599,12 @@ const subsystemGroups = {
             name: 'Biên bản',
             description: 'Tải Weight List, lập biên bản và xuất file Excel biên bản làm hàng sà lan',
             icon: 'description'
+        },
+        {
+            id: 'payment_workflow',
+            name: 'Quy trình',
+            description: 'Tạo đề nghị thanh toán, phê duyệt theo bước & thiết kế sơ đồ Workflow',
+            icon: 'schema'
         }
     ] as SubsystemItem[],
     danhMuc: [
@@ -650,6 +657,11 @@ const actionPermissionsMapping: Record<string, ActionPermissionItem[]> = {
     minutes: [
         { name: 'Tải Weight List & lập biên bản', permId: 'min_create', showView: true, showCreate: true, showUpdate: false, showDelete: false },
         { name: 'Xuất file Excel biên bản', permId: 'min_export', showView: true, showCreate: false, showUpdate: false, showDelete: false }
+    ],
+    payment_workflow: [
+        { name: 'Tạo & theo dõi Đề nghị thanh toán', permId: 'pw_request_manage', showView: true, showCreate: true, showUpdate: true, showDelete: true },
+        { name: 'Phê duyệt / Trả lại / Từ chối đề nghị', permId: 'pw_approve', showView: true, showCreate: false, showUpdate: true, showDelete: false },
+        { name: 'Thiết kế & cấu hình Workflow', permId: 'pw_builder', showView: true, showCreate: true, showUpdate: true, showDelete: true }
     ],
     categories: [
         { name: 'Danh sách xe', permId: 'cat_vehicles', showView: true, showCreate: true, showUpdate: true, showDelete: true },

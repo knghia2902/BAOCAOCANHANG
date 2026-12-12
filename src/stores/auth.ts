@@ -76,6 +76,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
             split: ['split_manage', 'split_export'],
             vehicles: ['veh_barge_profile'],
             minutes: ['min_create', 'min_export'],
+            payment_workflow: ['pw_request_manage', 'pw_approve', 'pw_builder'],
             categories: ['cat_vehicles', 'cat_customers', 'cat_warehouses', 'cat_goods']
         }
     },
@@ -88,6 +89,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
         canDelete: false,
         detailPermissions: {
             minutes: ['min_create', 'min_export'],
+            payment_workflow: ['pw_request_manage', 'pw_approve'],
             categories: ['cat_vehicles:read', 'cat_customers:read', 'cat_warehouses:read', 'cat_goods:read']
         }
     },
@@ -106,6 +108,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
             split: ['split_manage', 'split_export'],
             vehicles: ['veh_barge_profile'],
             minutes: ['min_create', 'min_export'],
+            payment_workflow: ['pw_request_manage', 'pw_approve'],
             categories: [
                 'cat_vehicles:read', 'cat_vehicles:create', 'cat_vehicles:update',
                 'cat_customers:read', 'cat_customers:create', 'cat_customers:update',
@@ -128,6 +131,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
             weighbridge: ['wb_print_export:read'],
             split: ['split_export:read'],
             vehicles: ['veh_barge_profile:read'],
+            payment_workflow: ['pw_request_manage:read'],
             categories: ['cat_vehicles:read', 'cat_customers:read', 'cat_warehouses:read', 'cat_goods:read']
         }
     }
