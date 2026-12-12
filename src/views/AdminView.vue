@@ -972,24 +972,40 @@ const loadRolePermissionsConfig = async () => {
     }
 };
 
+const savingRolePermissions = ref(false);
+
 const handleSaveRolePermissions = async () => {
-    for (const [roleKey, roleConfig] of Object.entries(rolePermissions.value)) {
-        if (roleKey !== 'admin' && roleConfig) {
-            syncRoleDerivedFlags(roleConfig);
+    if (savingRolePermissions.value) return;
+    savingRolePermissions.value = true;
+    try {
+        for (const [roleKey, roleConfig] of Object.entries(rolePermissions.value)) {
+            if (roleKey !== 'admin' && roleConfig) {
+                syncRoleDerivedFlags(roleConfig);
+            }
         }
-    }
-    if (rolePermissions.value.staff) {
-        staffToolsConfig.value = rolePermissions.value.staff.tools;
-        await ContentService.saveStaffTools(staffToolsConfig.value);
-    }
-    const success = await ContentService.saveRolePermissions(rolePermissions.value);
-    if (success) {
-        authStore.rolePermissions = JSON.parse(JSON.stringify(rolePermissions.value));
-        hasUnsavedRoleChanges.value = false;
-        triggerToast('Cập nhật phân quyền chức vụ thành công! 🛠️');
-        await LogService.logAction('Phân quyền', 'Cập nhật phân quyền cho các chức vụ');
-    } else {
+        const plainPerms = JSON.parse(JSON.stringify(rolePermissions.value));
+        if (plainPerms.staff) {
+            staffToolsConfig.value = plainPerms.staff.tools;
+        }
+        const success = await SettingsService.updateSettings({
+            ...(plainPerms.staff ? { staff_tools: plainPerms.staff.tools } : {}),
+            role_permissions: plainPerms
+        });
+        if (success) {
+            authStore.rolePermissions = JSON.parse(JSON.stringify(plainPerms));
+            hasUnsavedRoleChanges.value = false;
+            triggerToast('Cập nhật phân quyền chức vụ thành công! 🛠️');
+            try {
+                await LogService.logAction('Phân quyền', 'Cập nhật phân quyền cho các chức vụ');
+            } catch (_) {}
+        } else {
+            triggerToast('Có lỗi xảy ra khi lưu cấu hình chức vụ.');
+        }
+    } catch (e) {
+        console.error('Failed to save role permissions:', e);
         triggerToast('Có lỗi xảy ra khi lưu cấu hình chức vụ.');
+    } finally {
+        savingRolePermissions.value = false;
     }
 };
 
@@ -1655,10 +1671,11 @@ onMounted(async () => {
                                 </template>
                                 <button
                                     @click="handleSaveRolePermissions"
-                                    class="bg-primary text-white px-6 py-2.5 font-display font-bold text-xs rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all flex items-center gap-1.5"
+                                    :disabled="savingRolePermissions"
+                                    class="bg-primary text-white px-6 py-2.5 font-display font-bold text-xs rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
                                 >
                                     <span class="material-symbols-outlined text-base">save</span>
-                                    Lưu phân quyền
+                                    {{ savingRolePermissions ? 'Đang lưu...' : 'Lưu phân quyền' }}
                                 </button>
                             </div>
                         </div>
@@ -1842,8 +1859,12 @@ onMounted(async () => {
                             <span v-else class="text-xs font-semibold text-slate-400">
                                 Cấu hình đã được đồng bộ.
                             </span>
-                            <button @click="handleSaveRolePermissions" class="bg-primary text-white px-8 py-2.5 font-display font-bold text-xs rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all">
-                                Lưu cấu hình phân quyền
+                            <button
+                                @click="handleSaveRolePermissions"
+                                :disabled="savingRolePermissions"
+                                class="bg-primary text-white px-8 py-2.5 font-display font-bold text-xs rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {{ savingRolePermissions ? 'Đang lưu...' : 'Lưu cấu hình phân quyền' }}
                             </button>
                         </div>
                     </div>

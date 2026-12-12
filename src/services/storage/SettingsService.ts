@@ -51,18 +51,22 @@ export const SettingsService = {
             const current = (settingsCache && (Date.now() - settingsCache.timestamp < SETTINGS_TTL))
                 ? settingsCache.data
                 : (await SettingsService.getSettings());
-            const newSettings = {
+            const plainSettings = JSON.parse(JSON.stringify({
                 ...(current || {}),
                 ...patch
-            };
+            }));
+
             const { error } = await supabase
                 .from('content')
-                .update({ settings: newSettings })
+                .update({ settings: plainSettings })
                 .eq('id', 'main');
+
             if (!error) {
-                SettingsService.setSettingsCache(newSettings);
+                SettingsService.setSettingsCache(plainSettings);
                 return true;
             }
+
+            console.error('[SettingsService] Supabase update error:', error);
             return false;
         } catch (e) {
             console.error('[SettingsService] Error updating settings:', e);
