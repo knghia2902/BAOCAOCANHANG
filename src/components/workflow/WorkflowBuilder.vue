@@ -186,6 +186,7 @@ const isLocked = ref(false);
 const selectedNodeId = ref<string | null>(null);
 const selectedEdgeId = ref<string | null>(null);
 const inspectorTab = ref<'properties' | 'sla' | 'validation'>('properties');
+const isInspectorCollapsed = ref(true);
 
 // Dragging node or panning canvas
 const draggingNode = ref<{
@@ -580,6 +581,7 @@ function addNodeToCenter(type: WorkflowNodeType) {
     selectedNodeId.value = node.id;
     selectedEdgeId.value = null;
     inspectorTab.value = 'properties';
+    isInspectorCollapsed.value = false;
 }
 
 function onPaletteDragStart(e: DragEvent, type: WorkflowNodeType) {
@@ -604,6 +606,7 @@ function onCanvasDrop(e: DragEvent) {
     selectedNodeId.value = node.id;
     selectedEdgeId.value = null;
     inspectorTab.value = 'properties';
+    isInspectorCollapsed.value = false;
 }
 
 function onCanvasPointerDown(e: PointerEvent) {
@@ -632,6 +635,7 @@ function onNodePointerDown(e: PointerEvent, node: WorkflowNode) {
 
     selectedNodeId.value = node.id;
     selectedEdgeId.value = null;
+    isInspectorCollapsed.value = false;
 
     if (isLocked.value) return;
 
@@ -685,11 +689,16 @@ function onCanvasPointerUp() {
 }
 
 function onCanvasWheel(e: WheelEvent) {
+    e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
         const delta = e.deltaY > 0 ? -0.08 : 0.08;
         zoom.value = Math.min(1.6, Math.max(0.4, Number((zoom.value + delta).toFixed(2))));
+        return;
     }
+    pan.value = {
+        x: pan.value.x - e.deltaX,
+        y: pan.value.y - e.deltaY
+    };
 }
 
 function fitView() {
@@ -871,6 +880,7 @@ function runValidation(switchTab = true) {
     validationIssues.value = res.errors;
     if (switchTab) {
         inspectorTab.value = 'validation';
+        isInspectorCollapsed.value = false;
     }
     return res;
 }
@@ -881,6 +891,7 @@ function focusNode(nodeId?: string) {
     if (!node) return;
     selectedNodeId.value = node.id;
     inspectorTab.value = 'properties';
+    isInspectorCollapsed.value = false;
     const rect = canvasRef.value?.getBoundingClientRect();
     if (rect) {
         pan.value = {
@@ -1103,7 +1114,7 @@ function formatNodeMeta(node: WorkflowNode): string {
 </script>
 
 <template>
-    <div class="flex flex-col gap-3">
+    <div class="h-full flex-1 flex flex-col gap-3 min-h-0">
         <!-- 1. TOP HEADER BAR -->
         <div class="bg-white rounded-3xl border border-primary/5 shadow-soft px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <!-- Left: Workflow Selector & Name & Version Badge -->
@@ -1299,15 +1310,15 @@ function formatNodeMeta(node: WorkflowNode): string {
         </div>
 
         <!-- 2. THREE-COLUMN WORKSPACE -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[590px]">
+        <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 items-stretch">
             <!-- LEFT PALETTE -->
-            <div class="lg:col-span-3 xl:col-span-2 bg-white rounded-3xl border border-primary/5 shadow-soft p-3.5 flex flex-col gap-2.5">
-                <div>
+            <div class="w-full lg:w-[230px] shrink-0 min-h-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-3.5 flex flex-col gap-2.5">
+                <div class="shrink-0">
                     <h4 class="text-sm font-display font-black text-[#1e293b]">Thành phần quy trình</h4>
                     <p class="text-xs font-semibold text-slate-400">Kéo vào vùng vẽ hoặc bấm</p>
                 </div>
 
-                <div class="space-y-2 overflow-y-auto scrollbar-none flex-1">
+                <div class="space-y-2 overflow-y-auto scrollbar-none flex-1 min-h-0">
                     <div
                         v-for="item in PALETTE_ITEMS"
                         :key="item.type"
@@ -1392,7 +1403,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                 @pointermove="onCanvasPointerMove"
                 @pointerup="onCanvasPointerUp"
                 @wheel="onCanvasWheel"
-                class="lg:col-span-6 xl:col-span-7 relative rounded-3xl border-2 border-soft-pink bg-white overflow-hidden select-none min-h-[540px]"
+                class="flex-1 min-w-0 min-h-[500px] lg:min-h-0 relative rounded-3xl border-2 border-soft-pink bg-white overflow-hidden select-none"
                 :style="{
                     backgroundImage: 'radial-gradient(#cbd5e1 1.2px, transparent 1.2px)',
                     backgroundSize: `${20 * zoom}px ${20 * zoom}px`,
@@ -1640,10 +1651,61 @@ function formatNodeMeta(node: WorkflowNode): string {
                 </div>
             </div>
 
-            <!-- RIGHT INSPECTOR PANEL -->
-            <div class="lg:col-span-3 bg-white rounded-3xl border border-primary/5 shadow-soft p-4 flex flex-col gap-3">
-                <!-- 3 Tabs -->
-                <div class="flex bg-slate-100/80 p-1 rounded-xl border border-slate-200/60 h-9 items-center">
+            <!-- RIGHT INSPECTOR PANEL (COLLAPSED) -->
+            <div
+                v-if="isInspectorCollapsed"
+                class="w-full lg:w-12 shrink-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-2 flex lg:flex-col items-center justify-between lg:justify-start gap-2"
+            >
+                <button
+                    type="button"
+                    @click="isInspectorCollapsed = false"
+                    title="Mở rộng bảng thuộc tính"
+                    class="size-8 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 text-slate-600 hover:text-primary flex items-center justify-center transition-all"
+                >
+                    <span class="material-symbols-outlined text-base">chevron_left</span>
+                </button>
+                <div class="flex lg:flex-col items-center gap-1.5">
+                    <button
+                        type="button"
+                        @click="inspectorTab = 'properties'; isInspectorCollapsed = false"
+                        title="Thuộc tính"
+                        class="size-8 rounded-xl hover:bg-primary/10 text-slate-600 hover:text-primary flex items-center justify-center transition-all"
+                    >
+                        <span class="material-symbols-outlined text-base">tune</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="inspectorTab = 'sla'; isInspectorCollapsed = false"
+                        title="SLA & Nâng cao"
+                        class="size-8 rounded-xl hover:bg-primary/10 text-slate-600 hover:text-primary flex items-center justify-center transition-all"
+                    >
+                        <span class="material-symbols-outlined text-base">schedule</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="inspectorTab = 'validation'; isInspectorCollapsed = false"
+                        title="Kiểm lỗi"
+                        class="relative size-8 rounded-xl hover:bg-primary/10 text-slate-600 hover:text-primary flex items-center justify-center transition-all"
+                    >
+                        <span class="material-symbols-outlined text-base">fact_check</span>
+                        <span
+                            v-if="validationIssues.length > 0"
+                            class="absolute -top-1 -right-1 size-4 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                        >
+                            {{ validationIssues.length }}
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- RIGHT INSPECTOR PANEL (EXPANDED) -->
+            <div
+                v-else
+                class="w-full lg:w-[275px] shrink-0 min-h-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-4 flex flex-col gap-3"
+            >
+                <!-- 3 Tabs + Collapse Button -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <div class="flex-1 flex bg-slate-100/80 p-1 rounded-xl border border-slate-200/60 h-9 items-center">
                     <button
                         type="button"
                         @click="inspectorTab = 'properties'"
@@ -1691,10 +1753,19 @@ function formatNodeMeta(node: WorkflowNode): string {
                             {{ validationIssues.length }}
                         </span>
                     </button>
+                    </div>
+                    <button
+                        type="button"
+                        @click="isInspectorCollapsed = true"
+                        title="Thu gọn bảng thuộc tính"
+                        class="size-8 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 text-slate-600 hover:text-primary flex items-center justify-center shrink-0 transition-all"
+                    >
+                        <span class="material-symbols-outlined text-base">chevron_right</span>
+                    </button>
                 </div>
 
                 <!-- Tab 1: Thuộc tính -->
-                <div v-if="inspectorTab === 'properties'" class="space-y-3 flex-1 overflow-y-auto scrollbar-none">
+                <div v-if="inspectorTab === 'properties'" class="space-y-3 flex-1 min-h-0 overflow-y-auto scrollbar-none">
                     <div
                         v-if="!selectedNode"
                         class="py-10 text-center space-y-2 bg-[#f8fafc] rounded-2xl border border-dashed border-slate-200 p-4"
@@ -1912,7 +1983,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                 </div>
 
                 <!-- Tab 2: SLA & Nâng cao -->
-                <div v-else-if="inspectorTab === 'sla'" class="space-y-3 flex-1">
+                <div v-else-if="inspectorTab === 'sla'" class="space-y-3 flex-1 min-h-0 overflow-y-auto scrollbar-none">
                     <div
                         v-if="!selectedNode"
                         class="py-10 text-center bg-[#f8fafc] rounded-2xl border border-dashed border-slate-200 p-4"
@@ -1953,7 +2024,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                 </div>
 
                 <!-- Tab 3: Kiểm lỗi -->
-                <div v-else class="space-y-2.5 flex-1 overflow-y-auto scrollbar-none">
+                <div v-else class="space-y-2.5 flex-1 min-h-0 overflow-y-auto scrollbar-none">
                     <button
                         type="button"
                         @click="runValidation(true)"

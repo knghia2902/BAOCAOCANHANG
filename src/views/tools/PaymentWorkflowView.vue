@@ -310,7 +310,7 @@ const handleDeleteRequest = async (req: PaymentRequest) => {
             </div>
 
             <!-- Tab: Cấu hình Workflow (Admin Only) -->
-            <div v-if="activeTab === 'config' && isAdmin" class="flex-1 min-h-0 overflow-y-auto scrollbar-none pb-4">
+            <div v-if="activeTab === 'config' && isAdmin" class="flex-1 min-h-0 flex flex-col">
                 <WorkflowBuilder
                     :workflows="workflows"
                     :loading="loading"
