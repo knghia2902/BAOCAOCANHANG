@@ -18,7 +18,6 @@ import {
 import { SettlementExcelExporter } from '@/services/excel/SettlementExcelExporter';
 import BargeDemurrageTable from './BargeDemurrageTable.vue';
 import DebitNotePreview from './DebitNotePreview.vue';
-import WorkflowDiagram from '@/components/workflow/WorkflowDiagram.vue';
 import WorkflowBuilder from '@/components/workflow/WorkflowBuilder.vue';
 import PaymentRequestModal from '@/components/workflow/PaymentRequestModal.vue';
 import { PaymentWorkflowEngine } from '@/services/workflow/PaymentWorkflowEngine';
@@ -788,22 +787,18 @@ onMounted(() => {
                         Đang tải dữ liệu trình duyệt...
                     </div>
 
-                    <!-- Empty State with Live Workflow Preview -->
-                    <div v-else-if="vesselRequests.length === 0" class="bg-white rounded-3xl p-6 border border-primary/10 shadow-sm space-y-4">
+                    <!-- Empty State -->
+                    <div v-else-if="vesselRequests.length === 0" class="bg-white rounded-3xl p-6 border border-primary/10 shadow-sm">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <h4 class="text-sm font-display font-black text-[#1e293b]">
                                     Chưa có đề nghị thanh toán nào được tạo cho tàu {{ vesselNameKey }}
                                 </h4>
                                 <p class="text-xs font-semibold text-slate-500 mt-0.5">
-                                    Xem trước luồng duyệt mặc định ({{ defaultWorkflow.name }}) cho số tiền {{ totalSettlementAmount.toLocaleString('vi-VN') }} VNĐ:
+                                    Quy trình mặc định áp dụng: <span class="font-bold text-primary">{{ defaultWorkflow.name }}</span> (giá trị {{ totalSettlementAmount.toLocaleString('vi-VN') }} VNĐ).
                                 </p>
                             </div>
                         </div>
-                        <WorkflowDiagram
-                            :workflow="defaultWorkflow"
-                            :request="{ amount: totalSettlementAmount, payment_type: 'service' }"
-                        />
                     </div>
 
                     <!-- Existing Requests Selector + Detail + Diagram + Logs + Actions -->
@@ -882,25 +877,6 @@ onMounted(() => {
                                         <span>Sửa</span>
                                     </button>
                                 </div>
-                            </div>
-
-                            <!-- Visual Node Workflow Diagram -->
-                            <div class="bg-white rounded-3xl p-5 border border-primary/10 shadow-sm space-y-3">
-                                <div class="flex items-center justify-between">
-                                    <h4 class="text-sm font-display font-black text-[#1e293b] flex items-center gap-2">
-                                        <span class="material-symbols-outlined text-primary text-lg">account_tree</span>
-                                        <span>Sơ đồ quy trình duyệt ({{ selectedRequestWorkflow.name }})</span>
-                                    </h4>
-                                    <span v-if="currentRequestStep" class="text-xs font-bold text-primary bg-primary/10 px-3 py-1 rounded-full">
-                                        Bước hiện tại: {{ currentRequestStep.name }}
-                                    </span>
-                                </div>
-                                <WorkflowDiagram
-                                    :workflow="selectedRequestWorkflow"
-                                    :current-step-id="selectedPaymentRequest.current_step_id"
-                                    :status="selectedPaymentRequest.status"
-                                    :request="{ amount: selectedPaymentRequest.amount, payment_type: selectedPaymentRequest.payment_type }"
-                                />
                             </div>
 
                             <!-- Approval Actions -->

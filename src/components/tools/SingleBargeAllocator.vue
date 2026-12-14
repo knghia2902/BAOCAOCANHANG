@@ -4408,19 +4408,19 @@ async function compileAndDownload() {
                                             <button
                                                 type="button"
                                                 @click.stop="selectBargeFromSidebar(barge, selectedBargeStatusTab === 'completed', 'source')"
-                                                class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-bold inline-flex items-center gap-1 transition-all"
+                                                class="size-7 rounded-full bg-primary/5 hover:bg-primary/10 text-primary inline-flex items-center justify-center transition-all active:scale-95"
+                                                title="Xem phiếu cân"
                                             >
-                                                <span class="material-symbols-outlined text-[14px]">receipt_long</span>
-                                                <span>Xem phiếu cân</span>
+                                                <span class="material-symbols-outlined text-[15px]">receipt_long</span>
                                             </button>
                                             <button
                                                 v-if="selectedBargeStatusTab === 'completed'"
                                                 type="button"
                                                 @click.stop="selectBargeFromSidebar(barge, true, 'generated')"
-                                                class="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 text-xs font-bold inline-flex items-center gap-1 transition-all"
+                                                class="size-7 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-600 inline-flex items-center justify-center transition-all active:scale-95"
                                                 title="Xem trong Sổ theo dõi (Tab 3)"
                                             >
-                                                <span class="material-symbols-outlined text-[14px]">fact_check</span>
+                                                <span class="material-symbols-outlined text-[15px]">fact_check</span>
                                             </button>
                                         </div>
                                     </td>

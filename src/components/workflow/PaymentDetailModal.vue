@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
-import WorkflowDiagram from './WorkflowDiagram.vue';
 import { PaymentWorkflowEngine } from '@/services/workflow/PaymentWorkflowEngine';
 import { PaymentWorkflowService, DEFAULT_PAYMENT_WORKFLOW } from '@/services/workflow/PaymentWorkflowService';
 import { authStore, getRoleLabel } from '@/stores/auth';
@@ -363,20 +362,6 @@ const handleAction = async (action: WorkflowAction) => {
                             </div>
                         </div>
                     </div>
-                </div>
-
-                <!-- Visual Workflow Diagram -->
-                <div class="bg-white rounded-3xl p-5 border border-primary/10 shadow-sm space-y-3">
-                    <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined text-primary text-xl">account_tree</span>
-                        <h4 class="text-base font-bold text-[#1e293b]">Sơ đồ tiến trình phê duyệt</h4>
-                    </div>
-                    <WorkflowDiagram
-                        :workflow="activeWorkflow"
-                        :current-step-id="request.current_step_id"
-                        :status="request.status"
-                        :request="{ amount: request.amount, payment_type: request.payment_type }"
-                    />
                 </div>
 
                 <!-- Approval History Timeline -->

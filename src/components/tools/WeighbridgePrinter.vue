@@ -5641,27 +5641,27 @@ defineExpose({
                                             <td class="px-3 py-2 text-center">
                                                 <span
                                                     v-if="b.locked"
-                                                    class="size-8 rounded-full inline-flex items-center justify-center bg-rose-50 text-rose-500 border border-rose-200"
+                                                    class="size-7 rounded-full inline-flex items-center justify-center bg-rose-50 text-rose-600"
                                                     title="Đã khóa"
                                                 >
-                                                    <span class="material-symbols-outlined text-[16px]">lock</span>
+                                                    <span class="material-symbols-outlined text-[14px]">lock</span>
                                                 </span>
                                                 <span
                                                     v-else
-                                                    class="size-8 rounded-full inline-flex items-center justify-center bg-teal-50 text-teal-600 border border-teal-200"
+                                                    class="size-7 rounded-full inline-flex items-center justify-center bg-teal-50 text-teal-600"
                                                     title="Đang mở"
                                                 >
-                                                    <span class="material-symbols-outlined text-[16px]">lock_open</span>
+                                                    <span class="material-symbols-outlined text-[14px]">lock_open</span>
                                                 </span>
                                             </td>
                                             <td class="px-3 py-2 text-center">
                                                 <button
                                                     type="button"
                                                     @click="selectBarge(activeVesselId!, b.id)"
-                                                    class="size-8 rounded-full inline-flex items-center justify-center bg-primary/10 text-primary hover:bg-primary hover:text-white active:scale-95 transition-all cursor-pointer"
+                                                    class="size-7 rounded-full inline-flex items-center justify-center bg-primary/5 hover:bg-primary/10 text-primary active:scale-95 transition-all cursor-pointer"
                                                     title="Xem chi tiết"
                                                 >
-                                                    <span class="material-symbols-outlined text-[16px]">visibility</span>
+                                                    <span class="material-symbols-outlined text-[14px]">visibility</span>
                                                 </button>
                                             </td>
                                         </tr>
