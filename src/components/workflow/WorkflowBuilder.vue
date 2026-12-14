@@ -211,6 +211,8 @@ const connectingFrom = ref<{
     handle: WorkflowEdgeHandle;
     startX: number;
     startY: number;
+    startClientX: number;
+    startClientY: number;
 } | null>(null);
 const mouseCanvasPos = ref({ x: 0, y: 0 });
 
@@ -592,14 +594,31 @@ function onPaletteDragStart(e: DragEvent, type: WorkflowNodeType) {
     e.dataTransfer?.setData('application/workflow-node-type', type);
 }
 
+function getCssZoom(): number {
+    const el = canvasRef.value;
+    if (!el || el.clientWidth <= 0) return 1;
+    return el.getBoundingClientRect().width / el.clientWidth || 1;
+}
+
+function clientToCanvas(clientX: number, clientY: number) {
+    const el = canvasRef.value;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    const cssZoom = getCssZoom();
+    return {
+        x: ((clientX - rect.left) / cssZoom - pan.value.x) / zoom.value,
+        y: ((clientY - rect.top) / cssZoom - pan.value.y) / zoom.value
+    };
+}
+
 function onCanvasDrop(e: DragEvent) {
     if (isLocked.value) return;
     const type = e.dataTransfer?.getData('application/workflow-node-type') as WorkflowNodeType;
     if (!type || !PALETTE_MAP[type]) return;
-    const rect = canvasRef.value?.getBoundingClientRect();
-    if (!rect) return;
-    const x = (e.clientX - rect.left - pan.value.x) / zoom.value - NODE_WIDTH / 2;
-    const y = (e.clientY - rect.top - pan.value.y) / zoom.value - NODE_HEIGHT / 2;
+    if (!canvasRef.value) return;
+    const pos = clientToCanvas(e.clientX, e.clientY);
+    const x = pos.x - NODE_WIDTH / 2;
+    const y = pos.y - NODE_HEIGHT / 2;
     const node = createNodeByType(type, x, y);
     activeGraph.value.nodes.push(node);
     pushHistory();
@@ -649,18 +668,22 @@ function onNodePointerDown(e: PointerEvent, node: WorkflowNode) {
     };
 }
 
+function onNodePointerUp(e: PointerEvent, node: WorkflowNode) {
+    if (connectingFrom.value && node.id !== connectingFrom.value.nodeId) {
+        e.stopPropagation();
+        finishConnectingToNode(node);
+    }
+}
+
 function onCanvasPointerMove(e: PointerEvent) {
-    const rect = canvasRef.value?.getBoundingClientRect();
-    if (rect) {
-        mouseCanvasPos.value = {
-            x: (e.clientX - rect.left - pan.value.x) / zoom.value,
-            y: (e.clientY - rect.top - pan.value.y) / zoom.value
-        };
+    const cssZoom = getCssZoom();
+    if (canvasRef.value) {
+        mouseCanvasPos.value = clientToCanvas(e.clientX, e.clientY);
     }
 
     if (draggingNode.value) {
-        const dx = (e.clientX - draggingNode.value.startClientX) / zoom.value;
-        const dy = (e.clientY - draggingNode.value.startClientY) / zoom.value;
+        const dx = (e.clientX - draggingNode.value.startClientX) / (cssZoom * zoom.value);
+        const dy = (e.clientY - draggingNode.value.startClientY) / (cssZoom * zoom.value);
         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
             draggingNode.value.moved = true;
         }
@@ -674,13 +697,22 @@ function onCanvasPointerMove(e: PointerEvent) {
 
     if (panningCanvas.value) {
         pan.value = {
-            x: panningCanvas.value.origPanX + (e.clientX - panningCanvas.value.startClientX),
-            y: panningCanvas.value.origPanY + (e.clientY - panningCanvas.value.startClientY)
+            x: panningCanvas.value.origPanX + (e.clientX - panningCanvas.value.startClientX) / cssZoom,
+            y: panningCanvas.value.origPanY + (e.clientY - panningCanvas.value.startClientY) / cssZoom
         };
     }
 }
 
-function onCanvasPointerUp() {
+function onCanvasPointerUp(e: PointerEvent) {
+    if (connectingFrom.value) {
+        const dist = Math.hypot(
+            e.clientX - connectingFrom.value.startClientX,
+            e.clientY - connectingFrom.value.startClientY
+        );
+        if (dist > 8) {
+            connectingFrom.value = null;
+        }
+    }
     if (draggingNode.value?.moved) {
         pushHistory();
     }
@@ -752,10 +784,12 @@ function startConnecting(e: PointerEvent, node: WorkflowNode, handle: WorkflowEd
         nodeId: node.id,
         handle,
         startX: node.position.x + NODE_WIDTH,
-        startY: node.position.y + dy
+        startY: node.position.y + dy,
+        startClientX: e.clientX,
+        startClientY: e.clientY
     };
     mouseCanvasPos.value = {
-        x: node.position.x + NODE_WIDTH + 40,
+        x: node.position.x + NODE_WIDTH,
         y: node.position.y + dy
     };
 }
@@ -1502,6 +1536,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                         v-for="node in activeGraph.nodes"
                         :key="node.id"
                         @pointerdown="onNodePointerDown($event, node)"
+                        @pointerup="onNodePointerUp($event, node)"
                         class="absolute rounded-2xl border-2 p-3 transition-shadow cursor-grab active:cursor-grabbing flex flex-col justify-between"
                         :class="[
                             PALETTE_MAP[node.type]?.bg || 'bg-white',
