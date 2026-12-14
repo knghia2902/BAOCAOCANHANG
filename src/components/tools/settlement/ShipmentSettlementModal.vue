@@ -18,7 +18,6 @@ import {
 import { SettlementExcelExporter } from '@/services/excel/SettlementExcelExporter';
 import BargeDemurrageTable from './BargeDemurrageTable.vue';
 import DebitNotePreview from './DebitNotePreview.vue';
-import WorkflowBuilder from '@/components/workflow/WorkflowBuilder.vue';
 import PaymentRequestModal from '@/components/workflow/PaymentRequestModal.vue';
 import { PaymentWorkflowEngine } from '@/services/workflow/PaymentWorkflowEngine';
 import { PaymentWorkflowService, DEFAULT_PAYMENT_WORKFLOW } from '@/services/workflow/PaymentWorkflowService';
@@ -88,7 +87,6 @@ const loadingWorkflowData = ref(false);
 const loadingLogs = ref(false);
 const showCreatePaymentModal = ref(false);
 const editingPaymentRequest = ref<PaymentRequest | null>(null);
-const showWorkflowDesignerModal = ref(false);
 const workflowComment = ref('');
 const processingWorkflowAction = ref<WorkflowAction | null>(null);
 const workflowActionError = ref('');
@@ -614,7 +612,7 @@ onMounted(() => {
                         :class="activeTab === 'workflow' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'"
                     >
                         <span class="material-symbols-outlined text-xs">account_tree</span>
-                        <span>4. Trình duyệt & Workflow</span>
+                        <span>4. Trình duyệt</span>
                         <span
                             v-if="vesselRequests.length > 0"
                             :class="[
@@ -713,7 +711,7 @@ onMounted(() => {
                     </div>
 
                     <!-- Daily prices table -->
-                    <div class="overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white max-w-xl">
+                    <div class="overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white w-full">
                         <table class="w-full text-left text-xs whitespace-nowrap">
                             <thead class="sticky top-0 z-10 bg-slate-50 text-xs font-black uppercase text-slate-600 border-b border-slate-200">
                                 <tr>
@@ -761,16 +759,6 @@ onMounted(() => {
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2.5">
-                            <button
-                                v-if="isAdmin"
-                                type="button"
-                                @click="showWorkflowDesignerModal = true"
-                                class="px-4 py-2 bg-white border border-primary/20 hover:border-primary text-primary font-bold rounded-2xl hover:bg-primary/5 active:scale-95 transition-all text-xs flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <span class="material-symbols-outlined text-base">schema</span>
-                                <span>Thiết kế Workflow</span>
-                            </button>
-
                             <button
                                 type="button"
                                 @click="openCreateSettlementPayment"
@@ -1054,48 +1042,5 @@ onMounted(() => {
             @close="showCreatePaymentModal = false"
             @saved="handleSettlementPaymentSaved"
         />
-
-        <!-- Full-screen Admin Workflow Designer Modal -->
-        <div
-            v-if="showWorkflowDesignerModal && isAdmin"
-            class="fixed inset-0 z-[130] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
-            @click.self="showWorkflowDesignerModal = false"
-        >
-            <div class="bg-[#f0f4f8] w-full max-w-[96vw] h-[92vh] rounded-[2rem] border border-primary/20 shadow-2xl flex flex-col overflow-hidden">
-                <div class="px-6 py-4 bg-white border-b border-primary/10 flex items-center justify-between shrink-0">
-                    <div class="flex items-center gap-3">
-                        <div class="size-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                            <span class="material-symbols-outlined text-xl">schema</span>
-                        </div>
-                        <div>
-                            <h3 class="text-xl font-display font-black text-[#1e293b]">
-                                Thiết kế Quy trình Phê duyệt (Visual Workflow Builder)
-                            </h3>
-                            <p class="text-xs font-semibold text-slate-500">
-                                Kéo thả node, nối nhánh điều kiện và xuất bản quy trình áp dụng cho Quyết toán & ĐNTT
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        @click="showWorkflowDesignerModal = false"
-                        aria-label="Đóng"
-                        class="size-10 bg-[#f1f5f9] rounded-full flex items-center justify-center text-gray-400 hover:text-red-400 hover:scale-105 active:scale-95 transition-all cursor-pointer"
-                    >
-                        <span class="material-symbols-outlined text-xl">close</span>
-                    </button>
-                </div>
-                <div class="flex-1 min-h-0 overflow-y-auto p-4">
-                    <WorkflowBuilder
-                        :workflows="workflows"
-                        :loading="loadingWorkflowData"
-                        @saved="loadWorkflowData"
-                        @deleted="loadWorkflowData"
-                        @default-changed="loadWorkflowData"
-                        @refresh="loadWorkflowData"
-                    />
-                </div>
-            </div>
-        </div>
     </div>
 </template>

@@ -5439,19 +5439,29 @@ defineExpose({
                                             <td class="pl-36 pr-0 py-2 text-gray-700 whitespace-nowrap">{{ b.dateStart ? formatDateTimeStr(b.dateStart) : '-' }}</td>
                                             <td class="pl-1 pr-2 py-2 text-gray-700 whitespace-nowrap">{{ b.dateEnd ? formatDateTimeStr(b.dateEnd) : '-' }}</td>
                                             <td class="px-3 py-2 text-center">
-                                                <span v-if="b.locked" class="inline-flex px-2.5 py-0.5 bg-red-50 text-red-600 border border-red-200 rounded-full text-xs font-bold items-center gap-1 whitespace-nowrap">
-                                                    <span class="material-symbols-outlined text-xs">lock</span> Khóa
+                                                <span
+                                                    v-if="b.locked"
+                                                    class="size-7 rounded-full inline-flex items-center justify-center bg-rose-50 text-rose-600"
+                                                    title="Đã khóa"
+                                                >
+                                                    <span class="material-symbols-outlined text-[14px]">lock</span>
                                                 </span>
-                                                <span v-else class="inline-flex px-2.5 py-0.5 bg-teal-50 text-teal-600 border border-teal-200 rounded-full text-xs font-bold items-center gap-1 whitespace-nowrap">
-                                                    <span class="material-symbols-outlined text-xs">lock_open</span> Mở
+                                                <span
+                                                    v-else
+                                                    class="size-7 rounded-full inline-flex items-center justify-center bg-teal-50 text-teal-600"
+                                                    title="Đang mở"
+                                                >
+                                                    <span class="material-symbols-outlined text-[14px]">lock_open</span>
                                                 </span>
                                             </td>
                                             <td class="px-3 py-2 text-center">
-                                                <button 
-                                                    @click="selectBarge(b.vesselId, b.id)" 
-                                                    class="px-2.5 py-1 bg-primary text-white font-bold rounded-[12px] text-xs hover:scale-[1.05] transition-all whitespace-nowrap"
+                                                <button
+                                                    type="button"
+                                                    @click="selectBarge(b.vesselId, b.id)"
+                                                    class="size-7 rounded-full inline-flex items-center justify-center bg-primary/5 hover:bg-primary/10 text-primary active:scale-95 transition-all cursor-pointer"
+                                                    title="Xem chi tiết"
                                                 >
-                                                    Xem chi tiết
+                                                    <span class="material-symbols-outlined text-[14px]">visibility</span>
                                                 </button>
                                             </td>
                                         </tr>
