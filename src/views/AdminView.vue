@@ -1206,7 +1206,7 @@ onMounted(async () => {
         </aside>
 
         <!-- Main Content -->
-        <main class="flex-1 pt-2 lg:pt-10 px-2 lg:px-10 pb-2 lg:pb-0 overflow-y-auto min-w-0">
+        <main class="flex-1 pt-2 lg:pt-10 px-2 lg:px-10 pb-12 min-w-0">
             <header class="flex flex-col sm:flex-row justify-between sm:items-center mb-6 lg:mb-10 gap-4">
                 <div class="text-left">
                     <h2 class="text-xl lg:text-3xl font-display font-black">Welcome back, Admin!</h2>
