@@ -690,15 +690,8 @@ function onCanvasPointerUp() {
 
 function onCanvasWheel(e: WheelEvent) {
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) {
-        const delta = e.deltaY > 0 ? -0.08 : 0.08;
-        zoom.value = Math.min(1.6, Math.max(0.4, Number((zoom.value + delta).toFixed(2))));
-        return;
-    }
-    pan.value = {
-        x: pan.value.x - e.deltaX,
-        y: pan.value.y - e.deltaY
-    };
+    const delta = e.deltaY > 0 ? -0.08 : 0.08;
+    zoom.value = Math.min(1.6, Math.max(0.4, Number((zoom.value + delta).toFixed(2))));
 }
 
 function fitView() {
@@ -1312,7 +1305,7 @@ function formatNodeMeta(node: WorkflowNode): string {
         <!-- 2. THREE-COLUMN WORKSPACE -->
         <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 items-stretch">
             <!-- LEFT PALETTE -->
-            <div class="w-full lg:w-[230px] shrink-0 min-h-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-3.5 flex flex-col gap-2.5">
+            <div class="w-full lg:w-[265px] shrink-0 min-h-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-3.5 flex flex-col gap-2.5">
                 <div class="shrink-0">
                     <h4 class="text-sm font-display font-black text-[#1e293b]">Thành phần quy trình</h4>
                     <p class="text-xs font-semibold text-slate-400">Kéo vào vùng vẽ hoặc bấm</p>
@@ -1701,7 +1694,7 @@ function formatNodeMeta(node: WorkflowNode): string {
             <!-- RIGHT INSPECTOR PANEL (EXPANDED) -->
             <div
                 v-else
-                class="w-full lg:w-[275px] shrink-0 min-h-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-4 flex flex-col gap-3"
+                class="w-full lg:w-[310px] shrink-0 min-h-0 bg-white rounded-3xl border border-primary/5 shadow-soft p-4 flex flex-col gap-3"
             >
                 <!-- 3 Tabs + Collapse Button -->
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -1709,7 +1702,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                     <button
                         type="button"
                         @click="inspectorTab = 'properties'"
-                        class="flex-1 py-1 rounded-lg text-xs font-display font-bold transition-all"
+                        class="flex-1 px-2.5 py-1 rounded-lg text-xs font-display font-bold whitespace-nowrap shrink-0 transition-all"
                         :class="
                             inspectorTab === 'properties'
                                 ? 'bg-primary text-white shadow-soft'
@@ -1721,7 +1714,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                     <button
                         type="button"
                         @click="inspectorTab = 'sla'"
-                        class="flex-1 py-1 rounded-lg text-xs font-display font-bold transition-all"
+                        class="flex-1 px-2.5 py-1 rounded-lg text-xs font-display font-bold whitespace-nowrap shrink-0 transition-all"
                         :class="
                             inspectorTab === 'sla'
                                 ? 'bg-primary text-white shadow-soft'
@@ -1733,7 +1726,7 @@ function formatNodeMeta(node: WorkflowNode): string {
                     <button
                         type="button"
                         @click="inspectorTab = 'validation'"
-                        class="flex-1 py-1 rounded-lg text-xs font-display font-bold transition-all flex items-center justify-center gap-1"
+                        class="flex-1 px-2.5 py-1 rounded-lg text-xs font-display font-bold whitespace-nowrap shrink-0 transition-all flex items-center justify-center gap-1"
                         :class="
                             inspectorTab === 'validation'
                                 ? 'bg-primary text-white shadow-soft'
