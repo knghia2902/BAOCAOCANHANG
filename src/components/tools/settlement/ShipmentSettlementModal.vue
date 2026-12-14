@@ -540,7 +540,7 @@ onMounted(() => {
         class="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
     >
         <div
-            class="bg-background-light w-full max-w-6xl max-h-[92vh] rounded-[2rem] border border-primary/20 shadow-2xl flex flex-col overflow-hidden"
+            class="bg-background-light w-[96vw] max-w-[1440px] h-[90vh] rounded-[2rem] border border-primary/20 shadow-2xl flex flex-col overflow-hidden"
             @click.stop
         >
             <!-- Modal Header -->
