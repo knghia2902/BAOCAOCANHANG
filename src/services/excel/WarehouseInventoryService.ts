@@ -5348,7 +5348,8 @@ export const WarehouseInventoryService = {
             'Chênh lệch',
             'Ghi chú',
             'Ghi chú 2',
-            'Nhà xe'
+            'Nhà xe',
+            'Loại hàng'
         ];
         const hRow = sheet.getRow(6);
         headers.forEach((h, i) => {
@@ -5419,8 +5420,10 @@ export const WarehouseInventoryService = {
             row.getCell(13).alignment = { vertical: 'middle' };
             row.getCell(14).value = t.carrierName || '';
             row.getCell(14).alignment = { vertical: 'middle' };
+            row.getCell(15).value = t.cargoType || '';
+            row.getCell(15).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 14; c++) {
+            for (let c = 1; c <= 15; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 row.getCell(c).border = thinBorder;
             }
@@ -5451,11 +5454,14 @@ export const WarehouseInventoryService = {
         }
         totalRow.getCell(14).font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         totalRow.getCell(14).border = thinBorder;
+        totalRow.getCell(15).font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
+        totalRow.getCell(15).fill = greenHeaderFill;
+        totalRow.getCell(15).border = thinBorder;
 
         sheet.columns = [
             { width: 7.4 }, { width: 17.1 }, { width: 17.6 }, { width: 15.1 }, { width: 18.2 },
             { width: 18.3 }, { width: 17.4 }, { width: 14.1 }, { width: 12.8 }, { width: 17.9 },
-            { width: 13.9 }, { width: 21 }, { width: 50.6 }, { width: 12 }
+            { width: 13.9 }, { width: 21 }, { width: 50.6 }, { width: 12 }, { width: 22 }
         ];
     },
 
@@ -5479,13 +5485,13 @@ export const WarehouseInventoryService = {
             bgColor: { indexed: 64 }
         };
 
-        sheet.mergeCells('A1:N1');
+        sheet.mergeCells('A1:O1');
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 20;
 
-        sheet.mergeCells('A2:N2');
+        sheet.mergeCells('A2:O2');
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -5543,7 +5549,8 @@ export const WarehouseInventoryService = {
             'Ngày cân ra',
             'Salan',
             'Tàu',
-            'Ghi chú'
+            'Ghi chú',
+            'Loại hàng'
         ];
         const hRow = sheet.getRow(7);
         headers.forEach((h, i) => {
@@ -5603,8 +5610,10 @@ export const WarehouseInventoryService = {
             row.getCell(13).alignment = { vertical: 'middle' };
             row.getCell(14).value = t.rawNote || '';
             row.getCell(14).alignment = { vertical: 'middle' };
+            row.getCell(15).value = t.cargoType || '';
+            row.getCell(15).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 14; c++) {
+            for (let c = 1; c <= 15; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 row.getCell(c).border = thinBorder;
             }
@@ -5616,7 +5625,7 @@ export const WarehouseInventoryService = {
         sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
         totalRow.getCell(1).value = 'TỔNG CỘNG';
         totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
-        for (let c = 1; c <= 14; c++) {
+        for (let c = 1; c <= 15; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = exportHeaderFill;
@@ -5628,7 +5637,7 @@ export const WarehouseInventoryService = {
         sheet.columns = [
             { width: 8 }, { width: 17.1 }, { width: 15.1 }, { width: 12.8 }, { width: 16.3 },
             { width: 15.8 }, { width: 18 }, { width: 15.1 }, { width: 17.4 }, { width: 17.3 },
-            { width: 15.2 }, { width: 41.1 }, { width: 19.7 }, { width: 46.4 }
+            { width: 15.2 }, { width: 41.1 }, { width: 19.7 }, { width: 46.4 }, { width: 22 }
         ];
     },
 
@@ -5647,13 +5656,13 @@ export const WarehouseInventoryService = {
             bgColor: { indexed: 64 }
         };
 
-        sheet.mergeCells('A1:N1');
+        sheet.mergeCells('A1:O1');
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XE ĐI THẲNG';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 20;
 
-        sheet.mergeCells('A2:N2');
+        sheet.mergeCells('A2:O2');
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -5689,7 +5698,8 @@ export const WarehouseInventoryService = {
             'Chênh lệch',
             'Ghi chú',
             'Nơi nhận',
-            'Tàu'
+            'Tàu',
+            'Loại hàng'
         ];
         const hRow = sheet.getRow(7);
         headers.forEach((h, i) => {
@@ -5757,8 +5767,10 @@ export const WarehouseInventoryService = {
             row.getCell(13).alignment = { vertical: 'middle' };
             row.getCell(14).value = t.vesselName || '';
             row.getCell(14).alignment = { vertical: 'middle' };
+            row.getCell(15).value = t.cargoType || '';
+            row.getCell(15).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 14; c++) {
+            for (let c = 1; c <= 15; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12 };
                 row.getCell(c).border = thinBorder;
             }
@@ -5772,7 +5784,7 @@ export const WarehouseInventoryService = {
         sheet.mergeCells(`A${totalRowNum}:D${totalRowNum}`);
         totalRow.getCell(1).value = 'TỔNG CỘNG';
         totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
-        for (let c = 1; c <= 14; c++) {
+        for (let c = 1; c <= 15; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true };
             cell.fill = totalGrayFill;
@@ -5784,7 +5796,7 @@ export const WarehouseInventoryService = {
         sheet.columns = [
             { width: 10.7 }, { width: 13.3 }, { width: 19.8 }, { width: 20.3 }, { width: 16.3 },
             { width: 16 }, { width: 16.4 }, { width: 19.8 }, { width: 17.1 }, { width: 20.6 },
-            { width: 14.7 }, { width: 40 }, { width: 21.9 }, { width: 18.6 }
+            { width: 14.7 }, { width: 40 }, { width: 21.9 }, { width: 18.6 }, { width: 22 }
         ];
     },
 
@@ -5814,12 +5826,12 @@ export const WarehouseInventoryService = {
             bgColor: { indexed: 64 }
         };
 
-        sheet.mergeCells('A1:M1');
+        sheet.mergeCells('A1:N1');
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', wrapText: true };
 
-        sheet.mergeCells('A2:M2');
+        sheet.mergeCells('A2:N2');
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', wrapText: true };
@@ -5866,7 +5878,8 @@ export const WarehouseInventoryService = {
             'Ngày cân vào',
             'Ngày cân ra',
             'Salan',
-            'Ghi chú'
+            'Ghi chú',
+            'Loại hàng'
         ];
 
         const hRow = sheet.getRow(7);
@@ -5928,7 +5941,10 @@ export const WarehouseInventoryService = {
             row.getCell(13).value = t.rawNote || 'HÀNG BỤI';
             row.getCell(13).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 13; c++) {
+            row.getCell(14).value = t.cargoType || 'Bụi cầu cảng';
+            row.getCell(14).alignment = { vertical: 'middle' };
+
+            for (let c = 1; c <= 14; c++) {
                 const cell = row.getCell(c);
                 cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 cell.border = thinBorder;
@@ -5943,7 +5959,7 @@ export const WarehouseInventoryService = {
         totalRow.getCell(1).value = 'TỔNG';
         totalRow.getCell(7).value = { formula: `SUM(G8:G${lastDataRow})`, result: totalNetKg };
 
-        for (let c = 1; c <= 13; c++) {
+        for (let c = 1; c <= 14; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = totalFill;
@@ -5969,11 +5985,12 @@ export const WarehouseInventoryService = {
             { width: 17.33 },
             { width: 15.22 },
             { width: 32.66 },
-            { width: 15.78 }
+            { width: 15.78 },
+            { width: 22 }
         ];
 
         sheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 7, zoomScale: 70 }];
-        sheet.autoFilter = `A7:M${lastDataRow}`;
+        sheet.autoFilter = `A7:N${lastDataRow}`;
         sheet.pageSetup = {
             paperSize: 9,
             orientation: 'portrait',
@@ -6501,7 +6518,8 @@ export const WarehouseInventoryService = {
             'TÊN KHO',
             'KHU VỰC',
             'Nhà xe',
-            'Ghi chú'
+            'Ghi chú',
+            'Loại hàng'
         ];
         const hRow = sheet.getRow(13);
         headers.forEach((h, i) => {
@@ -6581,8 +6599,10 @@ export const WarehouseInventoryService = {
             row.getCell(17).alignment = { vertical: 'middle' };
             row.getCell(18).value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
             row.getCell(18).alignment = { vertical: 'middle' };
+            row.getCell(19).value = t.cargoType || '';
+            row.getCell(19).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 18; c++) {
+            for (let c = 1; c <= 19; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 row.getCell(c).border = thinBorder;
             }
@@ -6605,7 +6625,7 @@ export const WarehouseInventoryService = {
             totalRow.getCell(13).value = { formula: `SUBTOTAL(9,M14:M${lastDataRow})`, result: totalDiffKg };
         }
 
-        for (let c = 1; c <= 18; c++) {
+        for (let c = 1; c <= 19; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = greenHeaderFill;
@@ -6620,7 +6640,7 @@ export const WarehouseInventoryService = {
             { width: 6.8 }, { width: 17.3 }, { width: 16.4 }, { width: 13.4 }, { width: 14.7 },
             { width: 14.3 }, { width: 16.4 }, { width: 13.8 }, { width: 14.7 }, { width: 17.1 },
             { width: 14.8 }, { width: 17.3 }, { width: 15.3 }, { width: 28.9 }, { width: 21.1 },
-            { width: 19.4 }, { width: 14.1 }, { width: 27.8 }
+            { width: 19.4 }, { width: 14.1 }, { width: 27.8 }, { width: 22 }
         ];
     },
 
@@ -6699,7 +6719,8 @@ export const WarehouseInventoryService = {
             'Ngày cân ra',
             'Salan',
             'Tàu',
-            'Nhà xe'
+            'Nhà xe',
+            'Loại hàng'
         ];
         const hRow = sheet.getRow(7);
         headers.forEach((h, i) => {
@@ -6761,8 +6782,10 @@ export const WarehouseInventoryService = {
             row.getCell(13).alignment = { vertical: 'middle' };
             row.getCell(14).value = t.carrierName || '';
             row.getCell(14).alignment = { vertical: 'middle' };
+            row.getCell(15).value = t.cargoType || '';
+            row.getCell(15).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 14; c++) {
+            for (let c = 1; c <= 15; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 row.getCell(c).border = thinBorder;
             }
@@ -6778,7 +6801,7 @@ export const WarehouseInventoryService = {
         totalRow.getCell(1).value = 'TỔNG CỘNG';
         totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
 
-        for (let c = 1; c <= 14; c++) {
+        for (let c = 1; c <= 15; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = grayTotalFill;
@@ -6790,7 +6813,7 @@ export const WarehouseInventoryService = {
         sheet.columns = [
             { width: 8.6 }, { width: 14.4 }, { width: 15.8 }, { width: 18.3 }, { width: 20.4 },
             { width: 20.1 }, { width: 16.1 }, { width: 18.3 }, { width: 20.4 }, { width: 16.3 },
-            { width: 18.9 }, { width: 31.8 }, { width: 26.8 }, { width: 13.3 }
+            { width: 18.9 }, { width: 31.8 }, { width: 26.8 }, { width: 13.3 }, { width: 22 }
         ];
     },
 
@@ -6870,7 +6893,8 @@ export const WarehouseInventoryService = {
             'Tên Kho',
             'Khu Vực',
             'Tàu',
-            'Nhà xe'
+            'Nhà xe',
+            'Loại hàng'
         ];
         const hRow = sheet.getRow(12);
         headers.forEach((h, i) => {
@@ -6950,8 +6974,10 @@ export const WarehouseInventoryService = {
             row.getCell(18).alignment = { vertical: 'middle' };
             row.getCell(19).value = t.carrierName || '';
             row.getCell(19).alignment = { vertical: 'middle' };
+            row.getCell(20).value = t.cargoType || '';
+            row.getCell(20).alignment = { vertical: 'middle' };
 
-            for (let c = 1; c <= 19; c++) {
+            for (let c = 1; c <= 20; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 row.getCell(c).border = thinBorder;
             }
@@ -6974,7 +7000,7 @@ export const WarehouseInventoryService = {
             totalRow.getCell(13).value = { formula: `SUBTOTAL(9,M13:M${lastDataRow})`, result: totalDiffKg };
         }
 
-        for (let c = 1; c <= 19; c++) {
+        for (let c = 1; c <= 20; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = grayTotalFill;
@@ -6989,7 +7015,7 @@ export const WarehouseInventoryService = {
             { width: 5.7 }, { width: 15.8 }, { width: 13 }, { width: 17.1 }, { width: 13.4 },
             { width: 13 }, { width: 15.7 }, { width: 13.4 }, { width: 13.4 }, { width: 13.3 },
             { width: 14.1 }, { width: 17.9 }, { width: 15.4 }, { width: 17.2 }, { width: 28.9 },
-            { width: 23.4 }, { width: 20.9 }, { width: 24.4 }, { width: 20 }
+            { width: 23.4 }, { width: 20.9 }, { width: 24.4 }, { width: 20 }, { width: 22 }
         ];
     },
 

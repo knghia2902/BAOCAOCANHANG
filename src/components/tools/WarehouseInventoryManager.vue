@@ -2851,6 +2851,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-2 border-r border-slate-300">KHU VỰC</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Nhà xe</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Ghi chú</th>
+                            <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                             <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                         </tr>
                     </thead>
@@ -2929,6 +2930,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     class="w-28 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
                                 />
                             </td>
+                            <td class="py-2 px-2">
+                                <input
+                                    v-model="t.cargoType"
+                                    type="text"
+                                    placeholder="Loại hàng..."
+                                    @change="handleUpdateTicketField(t)"
+                                    class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                />
+                            </td>
                             <td class="py-2 px-2 text-center">
                                 <div class="inline-flex items-center gap-1 justify-center">
                                     <button
@@ -2964,7 +2974,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300" :class="detailTotalDiffTons < 0 ? 'text-rose-600' : 'text-teal-700'">
                                 {{ formatKg(detailTotalDiffTons) }}
                             </td>
-                            <td colspan="6" class="py-2.5 px-2"></td>
+                            <td colspan="7" class="py-2.5 px-2"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -2987,6 +2997,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-2 border-r border-slate-300">Ghi chú</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Ghi chú 2</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Nhà xe</th>
+                            <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                             <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                         </tr>
                     </thead>
@@ -3044,6 +3055,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     class="w-24 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-bold outline-none"
                                 />
                             </td>
+                            <td class="py-2 px-2">
+                                <input
+                                    v-model="t.cargoType"
+                                    type="text"
+                                    placeholder="Loại hàng..."
+                                    @change="handleUpdateTicketField(t)"
+                                    class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                />
+                            </td>
                             <td class="py-2 px-2 text-center">
                                 <div class="inline-flex items-center gap-1 justify-center">
                                     <button
@@ -3079,7 +3099,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300" :class="detailTotalDiffTons < 0 ? 'text-rose-600' : 'text-teal-700'">
                                 {{ formatKg(detailTotalDiffTons) }}
                             </td>
-                            <td colspan="4" class="py-2.5 px-2"></td>
+                            <td colspan="5" class="py-2.5 px-2"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -3127,6 +3147,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <th class="py-2.5 px-2 border-r border-slate-300">Salan</th>
                                 <th class="py-2.5 px-2 border-r border-slate-300">Tàu</th>
                                 <th class="py-2.5 px-2 border-r border-slate-300">Nhà xe</th>
+                                <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                                 <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                             </tr>
                         </thead>
@@ -3174,6 +3195,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                         class="w-24 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-bold outline-none"
                                     />
                                 </td>
+                                <td class="py-2 px-2">
+                                    <input
+                                        v-model="t.cargoType"
+                                        type="text"
+                                        placeholder="Loại hàng..."
+                                        @change="handleUpdateTicketField(t)"
+                                        class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                    />
+                                </td>
                                 <td class="py-2 px-2 text-center">
                                     <div class="inline-flex items-center gap-1 justify-center">
                                         <button
@@ -3204,7 +3234,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalGrossTons) }}</td>
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalTareTons) }}</td>
                                 <td class="py-2.5 px-2 text-right font-mono text-rose-700 border-r border-slate-300">{{ formatKg(detailTotalTons) }}</td>
-                                <td colspan="8" class="py-2.5 px-2"></td>
+                                <td colspan="9" class="py-2.5 px-2"></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -3227,6 +3257,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <th class="py-2.5 px-2 border-r border-slate-300">Salan</th>
                                 <th class="py-2.5 px-2 border-r border-slate-300">Tàu</th>
                                 <th class="py-2.5 px-2 border-r border-slate-300">Ghi chú</th>
+                                <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                                 <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                             </tr>
                         </thead>
@@ -3274,6 +3305,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                         class="w-36 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
                                     />
                                 </td>
+                                <td class="py-2 px-2">
+                                    <input
+                                        v-model="t.cargoType"
+                                        type="text"
+                                        placeholder="Loại hàng..."
+                                        @change="handleUpdateTicketField(t)"
+                                        class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                    />
+                                </td>
                                 <td class="py-2 px-2 text-center">
                                     <div class="inline-flex items-center gap-1 justify-center">
                                         <button
@@ -3304,7 +3344,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalGrossTons) }}</td>
                                 <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300">{{ formatKg(detailTotalTareTons) }}</td>
                                 <td class="py-2.5 px-2 text-right font-mono text-rose-700 border-r border-slate-300">{{ formatKg(detailTotalTons) }}</td>
-                                <td colspan="8" class="py-2.5 px-2"></td>
+                                <td colspan="9" class="py-2.5 px-2"></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -3339,6 +3379,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-2 border-r border-slate-300">Khu Vực</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Tàu</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Nhà xe</th>
+                            <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                             <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                         </tr>
                     </thead>
@@ -3426,6 +3467,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     class="w-24 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-bold outline-none"
                                 />
                             </td>
+                            <td class="py-2 px-2">
+                                <input
+                                    v-model="t.cargoType"
+                                    type="text"
+                                    placeholder="Loại hàng..."
+                                    @change="handleUpdateTicketField(t)"
+                                    class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                />
+                            </td>
                             <td class="py-2 px-2 text-center">
                                 <div class="inline-flex items-center gap-1 justify-center">
                                     <button
@@ -3461,7 +3511,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300" :class="detailTotalDiffTons < 0 ? 'text-rose-600' : 'text-teal-700'">
                                 {{ formatKg(detailTotalDiffTons) }}
                             </td>
-                            <td colspan="7" class="py-2.5 px-2"></td>
+                            <td colspan="8" class="py-2.5 px-2"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -3484,6 +3534,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-2 border-r border-slate-300">Salan</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Nơi nhận</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Tàu</th>
+                            <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                             <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                         </tr>
                     </thead>
@@ -3542,6 +3593,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     class="w-28 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
                                 />
                             </td>
+                            <td class="py-2 px-2">
+                                <input
+                                    v-model="t.cargoType"
+                                    type="text"
+                                    placeholder="Loại hàng..."
+                                    @change="handleUpdateTicketField(t)"
+                                    class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                />
+                            </td>
                             <td class="py-2 px-2 text-center">
                                 <div class="inline-flex items-center gap-1 justify-center">
                                     <button
@@ -3577,7 +3637,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300" :class="detailTotalDiffTons < 0 ? 'text-rose-600' : 'text-teal-700'">
                                 {{ formatKg(detailTotalDiffTons) }}
                             </td>
-                            <td colspan="4" class="py-2.5 px-2"></td>
+                            <td colspan="5" class="py-2.5 px-2"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -3601,6 +3661,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-3 text-right border-r border-white/20">Khối lượng tịnh (Tấn)<br /><span class="font-semibold text-xs">(N.Weight)</span></th>
                             <th class="py-2.5 px-3 border-r border-white/20">Nơi xuất / Tài xế<br /><span class="font-semibold text-xs">(Source / Driver)</span></th>
                             <th class="py-2.5 px-3 border-r border-white/20">Ghi chú<br /><span class="font-semibold text-xs">(Note)</span></th>
+                            <th class="py-2.5 px-3 border-r border-white/20">Loại hàng<br /><span class="font-semibold text-xs">(Cargo)</span></th>
                             <th class="py-2.5 px-3 text-center w-24">Thao tác</th>
                         </tr>
                     </thead>
@@ -3652,6 +3713,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
                                 />
                             </td>
+                            <td class="py-2 px-3">
+                                <input
+                                    v-model="t.cargoType"
+                                    type="text"
+                                    placeholder="Loại hàng..."
+                                    @change="handleUpdateTicketField(t)"
+                                    class="w-32 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-semibold outline-none"
+                                />
+                            </td>
                             <td class="py-2 px-3 text-center">
                                 <div class="inline-flex items-center gap-1.5 justify-center">
                                     <button
@@ -3674,7 +3744,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                         </tr>
                         <tr v-if="paginatedDetailTickets.length === 0">
-                            <td colspan="11" class="py-12 text-center text-slate-400">
+                            <td colspan="12" class="py-12 text-center text-slate-400">
                                 <div class="flex flex-col items-center justify-center gap-2">
                                     <span class="material-symbols-outlined text-4xl text-slate-300">filter_drama</span>
                                     <span>Chưa có phiếu bụi cầu cảng nào trong danh sách</span>
@@ -3690,7 +3760,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-3 text-right font-mono text-primary text-sm font-black border-r border-slate-300">
                                 {{ formatTons(detailTotalTons) }}
                             </td>
-                            <td colspan="3" class="py-2.5 px-3"></td>
+                            <td colspan="4" class="py-2.5 px-3"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -4144,14 +4214,25 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                         </div>
                     </div>
 
-                    <div class="flex flex-col gap-1">
-                        <label class="text-slate-600">Ghi chú</label>
-                        <input
-                            v-model="editingTicketForm.rawNote"
-                            type="text"
-                            placeholder="Ghi chú thêm về phiếu cân..."
-                            class="px-3 py-2 bg-[#f1f5f9] border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:border-primary"
-                        />
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="flex flex-col gap-1">
+                            <label class="text-slate-600">Loại hàng</label>
+                            <input
+                                v-model="editingTicketForm.cargoType"
+                                type="text"
+                                placeholder="VD: Viên nén gỗ, Bụi cầu cảng..."
+                                class="px-3 py-2 bg-[#f1f5f9] border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:border-primary"
+                            />
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <label class="text-slate-600">Ghi chú</label>
+                            <input
+                                v-model="editingTicketForm.rawNote"
+                                type="text"
+                                placeholder="Ghi chú thêm về phiếu cân..."
+                                class="px-3 py-2 bg-[#f1f5f9] border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:border-primary"
+                            />
+                        </div>
                     </div>
                 </div>
 
