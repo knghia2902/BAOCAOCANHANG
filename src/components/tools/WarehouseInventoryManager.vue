@@ -394,6 +394,10 @@ const activeCustomerGroup = computed<'KHO_4' | 'KHO_4_BK' | 'KHO_123' | 'CUSTOM'
     return 'KHO_123';
 });
 
+const showDirectColumnInFinalTable = computed(
+    () => showDirectColumnInSingleFinal.value && activeCustomerGroup.value !== 'KHO_123' && activeCustomerGroup.value !== 'KHO_4'
+);
+
 // File inputs
 const csvFileInput = ref<HTMLInputElement | null>(null);
 const historyExcelFileInput = ref<HTMLInputElement | null>(null);
@@ -691,7 +695,10 @@ const finalTablesByWarehouse = computed(() => {
         'KHO 1': computeWarehouseFinalTable('KHO 1', validTickets.value, configs.value['KHO 1']!, opts),
         'KHO 2': computeWarehouseFinalTable('KHO 2', validTickets.value, configs.value['KHO 2']!, opts),
         'KHO 3': computeWarehouseFinalTable('KHO 3', validTickets.value, configs.value['KHO 3']!, opts),
-        'KHO 4': computeWarehouseFinalTable('KHO 4', validTickets.value, configs.value['KHO 4']!, opts),
+        'KHO 4': computeWarehouseFinalTable('KHO 4', validTickets.value, configs.value['KHO 4']!, {
+            ...opts,
+            includeDirectForCustomer: false
+        }),
         'KHO 4 - BK': computeWarehouseFinalTable(
             'KHO 4 - BK',
             validTickets.value,
@@ -2549,7 +2556,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
 
                         <!-- Right contextual controls (DESIGN.md Section 6 Toolbar Spec) -->
                         <div class="flex items-center gap-2">
-                            <label v-if="activeSheetTab === 'FINAL' && selectedWarehouseMode !== 'COMBINED_123'" class="flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer select-none ml-2">
+                            <label v-if="activeSheetTab === 'FINAL' && selectedWarehouseMode !== 'COMBINED_123' && activeCustomerGroup !== 'KHO_4' && activeCustomerGroup !== 'KHO_123'" class="flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer select-none ml-2">
                                 <input
                                     v-model="showDirectColumnInSingleFinal"
                                     type="checkbox"
@@ -2627,7 +2634,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-3 text-right w-40 border-r border-slate-300">Trọng lượng nhập<br /><span class="font-semibold text-xs">Imported weight</span></th>
                             <th class="py-2.5 px-3 text-right w-40 border-r border-slate-300">Trọng lượng xuất<br /><span class="font-semibold text-xs">Exported weight</span></th>
                             <th class="py-2.5 px-3 text-right w-40 border-r border-slate-300 bg-teal-100/70 text-teal-900">Tồn cuối<br /><span class="font-semibold text-xs">Stock</span></th>
-                            <th v-if="showDirectColumnInSingleFinal" class="py-2.5 px-3 text-right w-36 border-r border-slate-300">Xá thẳng</th>
+                            <th v-if="showDirectColumnInFinalTable" class="py-2.5 px-3 text-right w-36 border-r border-slate-300">Xá thẳng</th>
                             <th class="py-2.5 px-3 text-left">Ghi chú<br /><span class="font-semibold text-xs">Remarks</span></th>
                         </tr>
                     </thead>
@@ -2647,7 +2654,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2 px-3 text-right font-mono text-teal-800 bg-teal-50/50 border-r border-slate-200">
                                 {{ formatKg(activeFinalCalc.openingStockBeforeFilter) }}
                             </td>
-                            <td v-if="showDirectColumnInSingleFinal && activeCustomerGroup !== 'KHO_123'" class="py-2 px-3 text-right text-slate-400 border-r border-slate-200">-</td>
+                            <td v-if="showDirectColumnInFinalTable" class="py-2 px-3 text-right text-slate-400 border-r border-slate-200">-</td>
                             <td class="py-2 px-3 text-slate-500 italic">
                                 {{ activeDisplayConfig?.initialDate ? `Tồn kho đến ${formatIsoToDmy(activeDisplayConfig.initialDate)} (Theo báo cáo)` : 'Tồn đầu kỳ lũy kế' }}
                             </td>
@@ -2675,7 +2682,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2 px-3 text-right font-mono font-black text-teal-800 bg-teal-50/40 border-r border-slate-200">
                                 {{ row.remainingStockTons !== 0 ? formatKg(row.remainingStockTons) : '-' }}
                             </td>
-                            <td v-if="showDirectColumnInSingleFinal && activeCustomerGroup !== 'KHO_123'" class="py-2 px-3 text-right font-mono text-primary border-r border-slate-200">
+                            <td v-if="showDirectColumnInFinalTable" class="py-2 px-3 text-right font-mono text-primary border-r border-slate-200">
                                 {{ row.directTons > 0 ? formatKg(row.directTons) : '-' }}
                             </td>
                             <td class="py-1.5 px-2">
@@ -2691,7 +2698,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                         </tr>
 
                         <tr v-if="activeFinalCalc.rows.length === 0">
-                            <td :colspan="(showDirectColumnInSingleFinal && activeCustomerGroup !== 'KHO_123') ? 6 : 5" class="py-12 text-center text-slate-400 font-semibold">
+                            <td :colspan="showDirectColumnInFinalTable ? 6 : 5" class="py-12 text-center text-slate-400 font-semibold">
                                 Chưa có dữ liệu phát sinh cho {{ selectedCustomCustomer ? `${selectedCustomCustomer.warehouseId} (${selectedCustomCustomer.customerName})` : (selectedWarehouseMode === 'KHO 4 - BK' ? 'Kho 4 (Bách Khoa)' : activeSingleWarehouseId) }}. Hãy bấm <b>"Nạp CSV Trạm Cân"</b> hoặc <b>"Nạp từ Excel Tồn Kho Đang Dùng"</b> ở góc trên!
                             </td>
                         </tr>
@@ -2708,7 +2715,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-3 text-right font-mono text-teal-900 border-r border-slate-300">
                                 {{ formatKg(activeFinalCalc.closingStockTons) }}
                             </td>
-                            <td v-if="showDirectColumnInSingleFinal && activeCustomerGroup !== 'KHO_123'" class="py-2.5 px-3 text-right font-mono border-r border-slate-300">
+                            <td v-if="showDirectColumnInFinalTable" class="py-2.5 px-3 text-right font-mono border-r border-slate-300">
                                 {{ formatKg(activeFinalCalc.totalDirectTons) }}
                             </td>
                             <td class="py-2.5 px-3"></td>

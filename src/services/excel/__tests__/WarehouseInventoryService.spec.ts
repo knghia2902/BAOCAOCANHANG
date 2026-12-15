@@ -41,6 +41,7 @@ import {
     computeWarehouseFinalTable,
     sanitizeCustomerName,
     sanitizeDailyRemarks,
+    sanitizeNoteWithoutFactoryWeight,
     parseToIsoDate,
     getTicketCustomerGroup,
     isBachKhoaCustomer,
@@ -370,6 +371,7 @@ describe('WarehouseInventoryService', () => {
             expect(ticket?.carrierName).toBe('NGUYÊN NGỌC');
             expect(ticket?.sourceOrRemark).toBe('VỮNG BỀN');
             expect(ticket?.factoryWeight).toBe(42.1);
+            expect(ticket?.rawNote).toBe('');
             expect(ticket?.reportDate).toBe('2026-10-20');
         });
 
@@ -739,15 +741,15 @@ describe('WarehouseInventoryService', () => {
             expect(exportTotalG.result).toBe(30000);
 
             const finalSheet = wb.getWorksheet('FINAL 4')!;
-            const finalRow7Headers = Array.from({ length: 6 }, (_, i) => String(finalSheet.getRow(7).getCell(i + 1).value || ''));
+            const finalRow7Headers = Array.from({ length: 5 }, (_, i) => String(finalSheet.getRow(7).getCell(i + 1).value || ''));
             expect(finalRow7Headers).toEqual([
                 'Ngày\nDate',
                 'Trọng lượng nhập \nImported weight',
                 'Trọng lượng xuất \nExported weight',
                 'Tồn cuối \nStock',
-                'Xá thẳng',
                 'Ghi chú\nRemarks '
             ]);
+            expect(finalSheet.getRow(7).getCell(6).value).toBeNull();
             const row9ImportCell = finalSheet.getRow(9).getCell(2).value as any;
             const row9StockCell = finalSheet.getRow(9).getCell(4).value as any;
             expect(row9ImportCell.formula).toContain("SUMIFS('IMPORT 4'");
@@ -2138,7 +2140,7 @@ describe('WarehouseInventoryService', () => {
             expect(result.rows[0]?.importTons).toBe(40);
         });
 
-        it('exports sheet BỤI CẦU CẢNG with Design System styles when port dust tickets are present', async () => {
+        it('exports sheet BỤI CẢNG matching reference layout (kg, Row 7 header, Row 8 data, TỔNG) when port dust tickets are present', async () => {
             const ExcelJS = await import('exceljs');
             const tickets: WarehouseInventoryTicket[] = [
                 {
@@ -2161,8 +2163,9 @@ describe('WarehouseInventoryService', () => {
                     id: 'DUST_1',
                     soPhieu: 'P_DUST_01',
                     reportDate: '2026-11-19',
+                    weighInTime: '09:45:00',
                     weighOutDate: '2026-11-19',
-                    weighOutTime: '10:15',
+                    weighOutTime: '10:15:00',
                     flowType: 'EXPORT',
                     warehouseId: null,
                     customerName: 'EASTWOOD',
@@ -2176,34 +2179,60 @@ describe('WarehouseInventoryService', () => {
                 }
             ];
 
-            // 1. Single Warehouse Export
+            // 1. Single Warehouse Export (KHO 4 / EASTWOOD)
             const singleResult = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', { tickets });
             const wbSingle = new ExcelJS.Workbook();
             await wbSingle.xlsx.load(singleResult.buffer);
 
-            const dustSheet = wbSingle.getWorksheet('BỤI CẦU CẢNG');
+            const dustSheet = wbSingle.getWorksheet('BỤI CẢNG');
             expect(dustSheet).toBeDefined();
-            expect(dustSheet?.getCell('A1').value).toBe('BÁO CÁO CHI TIẾT CÂN BỤI CẦU CẢNG');
-            expect(dustSheet?.getCell('C3').value).toBe('BỤI CẦU CẢNG');
+            expect(wbSingle.getWorksheet('BỤI CẦU CẢNG')).toBeUndefined();
+            expect(dustSheet?.getCell('A1').value).toBe('BÁO CÁO CHI TIẾT CÂN XUẤT KHO');
+            expect(dustSheet?.getCell('A2').value).toBe('(WEIGHING LIST REPORT)');
+            expect(dustSheet?.getCell('C3').value).toBe('KHO 4');
+            expect(dustSheet?.getCell('C4').value).toBe('VIÊN GỖ NÉN');
+            expect(dustSheet?.getCell('L4').value).toBe('ĐVT : kg');
+            expect(dustSheet?.getCell('C5').value).toBe('EASTWOOD');
 
-            // Verify header color is primary (#4A78C2)
-            const hCell = dustSheet?.getCell('A6');
+            // Verify Row 7 headers and light green fill
+            const hRow7 = Array.from({ length: 13 }, (_, i) => String(dustSheet?.getRow(7).getCell(i + 1).value || ''));
+            expect(hRow7).toEqual([
+                'STT (No)',
+                'Ngày xuất\n(Date)',
+                'Số phiếu (Serial)',
+                'Số xe (Truck no)',
+                'T.Lượng vào (Weight in)',
+                'T.Lượng ra (Weight out)',
+                'T.Lượng hàng (N.Weight)',
+                'Nhập/Xuất (In/Out)',
+                'Kho (Warehouse)',
+                'Ngày cân vào',
+                'Ngày cân ra',
+                'Salan',
+                'Ghi chú'
+            ]);
+            const hCell = dustSheet?.getCell('A7');
             expect(hCell?.fill).toMatchObject({
                 type: 'pattern',
                 pattern: 'solid',
-                fgColor: { argb: 'FF4A78C2' }
+                fgColor: { theme: 9 }
             });
 
-            // Verify data row netWeight formatting (2 decimal places)
-            const netWeightCell = dustSheet?.getCell('G7');
-            expect(netWeightCell?.value).toBe(26.3);
-            expect(netWeightCell?.numFmt).toBe('#,##0.00');
+            // Verify Row 8 data in kg with accounting kg format
+            const netWeightCell = dustSheet?.getCell('G8');
+            expect(netWeightCell?.value).toBe(26300);
+            expect(netWeightCell?.numFmt).toBe('_(* #,##0_);_(* (#,##0);_(* "-"??_);_(@_)');
+            expect(dustSheet?.getCell('H8').value).toBe('xuất');
+            expect(dustSheet?.getCell('I8').value).toBe('CẦU CẢNG');
+            expect(dustSheet?.getCell('L8').value).toBe('BỤI CẢNG');
+            expect(dustSheet?.getCell('M8').value).toBe('HÀNG BỤI');
 
-            // Verify total row at bottom
-            const totalRow = dustSheet?.getRow(8);
-            expect(totalRow?.getCell(1).value).toBe('TỔNG CỘNG');
+            // Verify total row at Row 9
+            const totalRow = dustSheet?.getRow(9);
+            expect(totalRow?.getCell(1).value).toBe('TỔNG');
             expect(totalRow?.getCell(7).value).toMatchObject({
-                formula: expect.stringContaining('SUM(')
+                formula: 'SUM(G8:G8)',
+                result: 26300
             });
 
             // 2. Combined Warehouse Export (via alias exportCombinedWorkbook) for GBD
@@ -2229,11 +2258,12 @@ describe('WarehouseInventoryService', () => {
             });
             const wbCombined = new ExcelJS.Workbook();
             await wbCombined.xlsx.load(combinedResult.buffer);
-            const combinedDustSheet = wbCombined.getWorksheet('BỤI CẦU CẢNG');
+            const combinedDustSheet = wbCombined.getWorksheet('BỤI CẢNG');
             expect(combinedDustSheet).toBeDefined();
-            expect(combinedDustSheet?.getCell('A1').value).toBe('BÁO CÁO CHI TIẾT CÂN BỤI CẦU CẢNG');
-            expect(combinedDustSheet?.getCell('G7').value).toBe(25);
-            expect(combinedDustSheet?.getCell('G7').numFmt).toBe('#,##0.00');
+            expect(combinedDustSheet?.getCell('A1').value).toBe('BÁO CÁO CHI TIẾT CÂN XUẤT KHO');
+            expect(combinedDustSheet?.getCell('C3').value).toBe('KHO 1-2-3');
+            expect(combinedDustSheet?.getCell('G8').value).toBe(25000);
+            expect(combinedDustSheet?.getCell('G8').numFmt).toBe('_(* #,##0_);_(* (#,##0);_(* "-"??_);_(@_)');
         });
 
         it('strictly separates port dust tickets by customer in exportSingleWarehouseWorkbook and exportCombinedWorkbook', async () => {
@@ -2309,48 +2339,52 @@ describe('WarehouseInventoryService', () => {
 
             const allDustTickets = [dustEastwood, dustBK, dustGBD, dustCustom];
 
-            // 1. Export KHO 4 (Eastwood) -> should only have dustEastwood (20t)
+            // 1. Export KHO 4 (Eastwood) -> should only have dustEastwood (20,000 kg)
             const resKho4 = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', { tickets: allDustTickets });
             const wbKho4 = new ExcelJS.Workbook();
             await wbKho4.xlsx.load(resKho4.buffer);
-            const sheetKho4 = wbKho4.getWorksheet('BỤI CẦU CẢNG');
+            const sheetKho4 = wbKho4.getWorksheet('BỤI CẢNG');
             expect(sheetKho4).toBeDefined();
-            expect(sheetKho4?.getCell('G7').value).toBe(20);
-            expect(sheetKho4?.getCell('H7').value).toBe('EASTWOOD');
-            expect(sheetKho4?.getCell('G8').value).toMatchObject({ formula: 'SUM(G7:G7)' });
+            expect(sheetKho4?.getCell('C8').value).toBe('P_EW');
+            expect(sheetKho4?.getCell('G8').value).toBe(20000);
+            expect(sheetKho4?.getCell('C5').value).toBe('EASTWOOD');
+            expect(sheetKho4?.getCell('G9').value).toMatchObject({ formula: 'SUM(G8:G8)', result: 20000 });
 
-            // 2. Export KHO 4 - BK (Bách Khoa) -> should only have dustBK (25t)
+            // 2. Export KHO 4 - BK (Bách Khoa) -> should only have dustBK (25,000 kg)
             const resBK = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4 - BK', { tickets: allDustTickets });
             const wbBK = new ExcelJS.Workbook();
             await wbBK.xlsx.load(resBK.buffer);
-            const sheetBK = wbBK.getWorksheet('BỤI CẦU CẢNG');
+            const sheetBK = wbBK.getWorksheet('BỤI CẢNG');
             expect(sheetBK).toBeDefined();
-            expect(sheetBK?.getCell('G7').value).toBe(25);
-            expect(sheetBK?.getCell('H7').value).toBe('CÔNG TY TNHH BÁCH KHOA');
+            expect(sheetBK?.getCell('C8').value).toBe('P_BK');
+            expect(sheetBK?.getCell('G8').value).toBe(25000);
+            expect(sheetBK?.getCell('C5').value).toBe('BÁCH KHOA');
 
-            // 3. Export Combined KHO 1, 2, 3 (GBD) -> should only have dustGBD (30t)
+            // 3. Export Combined KHO 1, 2, 3 (GBD) -> should only have dustGBD (30,000 kg)
             const resGBD = await WarehouseInventoryService.exportCombinedWorkbook({ tickets: allDustTickets });
             const wbGBD = new ExcelJS.Workbook();
             await wbGBD.xlsx.load(resGBD.buffer);
-            const sheetGBD = wbGBD.getWorksheet('BỤI CẦU CẢNG');
+            const sheetGBD = wbGBD.getWorksheet('BỤI CẢNG');
             expect(sheetGBD).toBeDefined();
-            expect(sheetGBD?.getCell('G7').value).toBe(30);
-            expect(sheetGBD?.getCell('H7').value).toBe('CTY CP GỖ BÌNH ĐỊNH');
+            expect(sheetGBD?.getCell('C8').value).toBe('P_GBD2');
+            expect(sheetGBD?.getCell('G8').value).toBe(30000);
+            expect(sheetGBD?.getCell('C5').value).toBe('GỖ BÌNH ĐỊNH');
 
-            // 4. Export Custom Customer -> should only have dustCustom (20t)
+            // 4. Export Custom Customer -> should only have dustCustom (20,000 kg)
             const resCust = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', {
                 tickets: allDustTickets,
                 customerFilter: 'KHACH HANG MOI'
             });
             const wbCust = new ExcelJS.Workbook();
             await wbCust.xlsx.load(resCust.buffer);
-            const sheetCust = wbCust.getWorksheet('BỤI CẦU CẢNG');
+            const sheetCust = wbCust.getWorksheet('BỤI CẢNG');
             expect(sheetCust).toBeDefined();
-            expect(sheetCust?.getCell('G7').value).toBe(20);
-            expect(sheetCust?.getCell('H7').value).toBe('KHACH HANG MOI');
+            expect(sheetCust?.getCell('C8').value).toBe('P_CUST');
+            expect(sheetCust?.getCell('G8').value).toBe(20000);
+            expect(sheetCust?.getCell('C5').value).toBe('KHACH HANG MOI');
         });
 
-        it('does NOT create sheet BỤI CẦU CẢNG when there are no port dust tickets', async () => {
+        it('does NOT create sheet BỤI CẢNG when there are no port dust tickets', async () => {
             const ExcelJS = await import('exceljs');
             const tickets: WarehouseInventoryTicket[] = [
                 {
@@ -2374,7 +2408,107 @@ describe('WarehouseInventoryService', () => {
             const singleResult = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', { tickets });
             const wbSingle = new ExcelJS.Workbook();
             await wbSingle.xlsx.load(singleResult.buffer);
+            expect(wbSingle.getWorksheet('BỤI CẢNG')).toBeUndefined();
             expect(wbSingle.getWorksheet('BỤI CẦU CẢNG')).toBeUndefined();
+        });
+
+        it('keeps Xá thẳng column on FINAL 4 for non-Eastwood (KHO 4 - BK) while omitting it for Eastwood', async () => {
+            const ExcelJS = await import('exceljs');
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'IMP4_BK_1',
+                    soPhieu: 'P_BK_1',
+                    reportDate: '2026-11-19',
+                    weighOutDate: '2026-11-19',
+                    weighOutTime: '08:00',
+                    flowType: 'IMPORT',
+                    warehouseId: 'KHO 4',
+                    customerName: 'BÁCH KHOA',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '51C-11111',
+                    carrierName: 'XE 1',
+                    grossWeight: 50,
+                    tareWeight: 10,
+                    netWeight: 40
+                }
+            ];
+
+            const bkRes = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4 - BK', { tickets });
+            const wbBK = new ExcelJS.Workbook();
+            await wbBK.xlsx.load(bkRes.buffer);
+            const finalBK = wbBK.getWorksheet('FINAL 4')!;
+            const headersBK = Array.from({ length: 6 }, (_, i) => String(finalBK.getRow(7).getCell(i + 1).value || ''));
+            expect(headersBK).toEqual([
+                'Ngày\nDate',
+                'Trọng lượng nhập \nImported weight',
+                'Trọng lượng xuất \nExported weight',
+                'Tồn cuối \nStock',
+                'Xá thẳng',
+                'Ghi chú\nRemarks '
+            ]);
+        });
+
+        it('deduplicates Ghi chú 2 when Cân nhà máy (factoryWeight) is present and preserves non-numeric remarks', async () => {
+            expect(sanitizeNoteWithoutFactoryWeight('40510', 40.51)).toBe('');
+            expect(sanitizeNoteWithoutFactoryWeight('40,510', 40.51)).toBe('');
+            expect(sanitizeNoteWithoutFactoryWeight('40.51', 40.51)).toBe('');
+            expect(sanitizeNoteWithoutFactoryWeight('37390/ĐỔ SL SG 7272 ĐẦY VÀO NHẬP KHO', 37.39)).toBe('ĐỔ SL SG 7272 ĐẦY VÀO NHẬP KHO');
+            expect(sanitizeNoteWithoutFactoryWeight('/ĐỔ SL SG 7272 ĐẦY VÀO NHẬP KHO ', 37.39)).toBe('/ĐỔ SL SG 7272 ĐẦY VÀO NHẬP KHO');
+            expect(sanitizeNoteWithoutFactoryWeight('Xe 60H 00075 bị hư', 29.59)).toBe('Xe 60H 00075 bị hư');
+            expect(sanitizeNoteWithoutFactoryWeight('40510', null)).toBe('40510');
+
+            const ExcelJS = await import('exceljs');
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'IMP_NUM_NOTE',
+                    soPhieu: 'P101',
+                    reportDate: '2026-11-19',
+                    weighOutDate: '2026-11-19',
+                    weighOutTime: '08:00',
+                    flowType: 'IMPORT',
+                    warehouseId: 'KHO 4',
+                    customerName: 'EASTWOOD',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '50H11113',
+                    carrierName: 'TTP',
+                    grossWeight: 60.58,
+                    tareWeight: 20.01,
+                    netWeight: 40.57,
+                    factoryWeight: 40.51,
+                    sourceOrRemark: 'CHƠN THÀNH DR',
+                    rawNote: '40510'
+                },
+                {
+                    id: 'IMP_TEXT_NOTE',
+                    soPhieu: 'P102',
+                    reportDate: '2026-11-19',
+                    weighOutDate: '2026-11-19',
+                    weighOutTime: '09:00',
+                    flowType: 'IMPORT',
+                    warehouseId: 'KHO 4',
+                    customerName: 'EASTWOOD',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '60H00075',
+                    carrierName: 'TTP',
+                    grossWeight: 50,
+                    tareWeight: 20,
+                    netWeight: 30,
+                    factoryWeight: 29.59,
+                    sourceOrRemark: 'CT06-2',
+                    rawNote: 'Xe 60H 00075 bị hư'
+                }
+            ];
+
+            const res = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', { tickets });
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(res.buffer);
+            const impSheet = wb.getWorksheet('IMPORT 4')!;
+            // Row 7: factoryWeight 40510 in col J (10), Ghi chú 2 in col M (13) must be blank
+            expect(impSheet.getRow(7).getCell(10).value).toBe(40510);
+            expect(impSheet.getRow(7).getCell(13).value).toBe('');
+            // Row 8: factoryWeight 29590 in col J (10), non-numeric Ghi chú 2 in col M (13) preserved
+            expect(impSheet.getRow(8).getCell(10).value).toBe(29590);
+            expect(impSheet.getRow(8).getCell(13).value).toBe('Xe 60H 00075 bị hư');
         });
 
         it('exports unstandardized tickets workbook with correct missing statuses, styles, and formula', async () => {

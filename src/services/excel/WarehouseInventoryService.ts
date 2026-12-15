@@ -248,6 +248,43 @@ export function normalizeWeightToKg(rawVal: any): number {
     return Math.round(num);
 }
 
+/**
+ * Strip redundant numeric factory weight from Ghi chú 2 / rawNote when Cân nhà máy (factoryWeight) is already populated.
+ * - Purely numeric notes (e.g. "40510", "40,510", "40.51") -> ""
+ * - Leading number matching factoryWeight (kg or tons) + separator (/, -, ;, ,, whitespace) + text -> remaining text only
+ * - Non-numeric text remarks -> preserved trimmed
+ */
+export function sanitizeNoteWithoutFactoryWeight(
+    rawNote: string | null | undefined,
+    factoryWeight: number | null | undefined
+): string {
+    const trimmed = String(rawNote || '').trim();
+    if (!trimmed) return '';
+    if (factoryWeight == null || !(Number(factoryWeight) > 0)) {
+        return trimmed;
+    }
+
+    const compact = trimmed.replace(/,/g, '');
+    if (/^-?\d+(?:\.\d+)?$/.test(compact)) {
+        return '';
+    }
+
+    const leadingMatch = trimmed.match(/^(\d[\d,.]*)\s*([/\-;,\s]+)(.+)$/);
+    if (leadingMatch) {
+        const leadingNum = parseFloat(leadingMatch[1]!.replace(/,/g, ''));
+        const factoryKg = Math.round(Number(factoryWeight) * 1000);
+        const factoryTons = Number(factoryWeight);
+        if (
+            !isNaN(leadingNum) &&
+            (Math.abs(leadingNum - factoryKg) <= 1 || Math.abs(leadingNum - factoryTons) <= 0.001)
+        ) {
+            return leadingMatch[3]!.trim();
+        }
+    }
+
+    return trimmed;
+}
+
 export type CustomerGroup = 'KHO_4' | 'KHO_123';
 
 /**
@@ -793,7 +830,7 @@ export function classifyWeighbridgeRow(
             sourceOrRemark: sourcePlace,
             originWarehouseName: placeInfo.tenKho,
             originArea: placeInfo.khuVuc,
-            rawNote: String(row.ghiChu || '').trim()
+            rawNote: sanitizeNoteWithoutFactoryWeight(row.ghiChu, factoryWeight)
         };
     }
 
@@ -1473,6 +1510,9 @@ function sanitizeLoadedTicketWeights(t: WarehouseInventoryTicket): WarehouseInve
     if (Math.abs(t.netWeight) > 100) t.netWeight = round2(t.netWeight / 1000);
     if (t.factoryWeight != null && Math.abs(t.factoryWeight) > 100) {
         t.factoryWeight = round2(t.factoryWeight / 1000);
+    }
+    if (t.factoryWeight != null && t.factoryWeight > 0 && t.rawNote) {
+        t.rawNote = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
     }
     // Migrate legacy Kho 1, 2, 3 EXPORT/DIRECT tickets where vessel name was stored in rawNote ("Ghi chú")
     if (
@@ -4809,8 +4849,8 @@ export const WarehouseInventoryService = {
                 return getTicketCustomerGroup(t, configs) === targetGroup;
             });
             if (portDustTickets.length > 0) {
-                const wsPortDust = workbook.addWorksheet('BỤI CẦU CẢNG');
-                this.populatePortDustWorksheet(wsPortDust, portDustTickets, config.currentCustomer);
+                const wsPortDust = workbook.addWorksheet('BỤI CẢNG');
+                this.populatePortDustWorksheet(wsPortDust, portDustTickets, config.currentCustomer, physicalWhId);
             }
         } else {
             // Kho 1, 2, 3 (Gỗ Bình Định): The Excel report for GBD is a single workbook containing all 8 sheets:
@@ -4958,8 +4998,8 @@ export const WarehouseInventoryService = {
             return getTicketCustomerGroup(t, configs) === 'KHO_123';
         });
         if (portDustTickets.length > 0) {
-            const wsPortDust = workbook.addWorksheet('BỤI CẦU CẢNG');
-            this.populatePortDustWorksheet(wsPortDust, portDustTickets, configs['KHO 1']?.currentCustomer);
+            const wsPortDust = workbook.addWorksheet('BỤI CẢNG');
+            this.populatePortDustWorksheet(wsPortDust, portDustTickets, configs['KHO 1']?.currentCustomer, 'KHO 1-2-3');
         }
 
         const now = new Date();
@@ -5375,7 +5415,7 @@ export const WarehouseInventoryService = {
             }
             row.getCell(12).value = t.sourceOrRemark || '';
             row.getCell(12).alignment = { vertical: 'middle' };
-            row.getCell(13).value = t.rawNote || '';
+            row.getCell(13).value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
             row.getCell(13).alignment = { vertical: 'middle' };
             row.getCell(14).value = t.carrierName || '';
             row.getCell(14).alignment = { vertical: 'middle' };
@@ -5751,7 +5791,8 @@ export const WarehouseInventoryService = {
     populatePortDustWorksheet(
         sheet: any,
         tickets: WarehouseInventoryTicket[],
-        customerName?: string
+        customerName?: string,
+        warehouseId?: string
     ) {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
@@ -5759,201 +5800,185 @@ export const WarehouseInventoryService = {
             bottom: { style: 'thin', color: { indexed: 64 } },
             right: { style: 'thin', color: { indexed: 64 } }
         };
-        const tonFmt = '#,##0.00';
-        const primaryHeaderFill = {
+        const kgFmt = '_(* #,##0_);_(* (#,##0);_(* "-"??_);_(@_)';
+        const headerFill = {
             type: 'pattern',
             pattern: 'solid',
-            fgColor: { argb: 'FF4A78C2' },
-            bgColor: { indexed: 64 }
-        };
-        const zebraFill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFF8FAFC' },
+            fgColor: { theme: 9, tint: 0.7999816888943144 },
             bgColor: { indexed: 64 }
         };
         const totalFill = {
             type: 'pattern',
             pattern: 'solid',
-            fgColor: { argb: 'FFE2E8F0' },
+            fgColor: { theme: 9, tint: 0.5999938962981048 },
             bgColor: { indexed: 64 }
         };
 
         sheet.mergeCells('A1:M1');
-        sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN BỤI CẦU CẢNG';
-        sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 14, bold: true, color: { argb: 'FF1E293B' } };
-        sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        sheet.getRow(1).height = 24;
+        sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
+        sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
+        sheet.getCell('A1').alignment = { horizontal: 'center', wrapText: true };
 
         sheet.mergeCells('A2:M2');
-        sheet.getCell('A2').value = '(PORT DUST WEIGHING LIST REPORT)';
-        sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 11, bold: true, italic: true, color: { argb: 'FF64748B' } };
-        sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        sheet.getRow(2).height = 20;
+        sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
+        sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
+        sheet.getCell('A2').alignment = { horizontal: 'center', wrapText: true };
 
-        sheet.getRow(3).height = 20;
         sheet.mergeCells('A3:B3');
-        sheet.getCell('A3').value = 'Hàng hóa (Cargo):';
-        sheet.getCell('A3').font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FF1E293B' } };
+        sheet.getCell('A3').value = 'Nguồn gốc (Origin):            ';
+        sheet.getCell('A3').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
         sheet.getCell('A3').alignment = { vertical: 'middle' };
         sheet.mergeCells('C3:D3');
-        sheet.getCell('C3').value = 'BỤI CẦU CẢNG';
-        sheet.getCell('C3').font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FF4A78C2' } };
+        sheet.getCell('C3').value = warehouseId || 'KHO 4';
+        sheet.getCell('C3').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C3').alignment = { vertical: 'middle' };
-        sheet.getCell('L3').value = 'ĐVT : Tấn';
-        sheet.getCell('L3').font = { name: 'Cambria', family: 1, size: 11, italic: true, color: { argb: 'FF64748B' } };
-        sheet.getCell('L3').alignment = { vertical: 'middle', horizontal: 'right' };
 
-        sheet.getRow(4).height = 20;
         sheet.mergeCells('A4:B4');
-        sheet.getCell('A4').value = 'Khách hàng (Customer):';
-        sheet.getCell('A4').font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FF1E293B' } };
+        sheet.getCell('A4').value = 'Hàng hóa (Cargo):';
+        sheet.getCell('A4').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
         sheet.getCell('A4').alignment = { vertical: 'middle' };
-        sheet.mergeCells('C4:D4');
-        sheet.getCell('C4').value = customerName || tickets[0]?.customerName || 'TẤT CẢ';
-        sheet.getCell('C4').font = { name: 'Cambria', family: 1, size: 11, color: { argb: 'FF1E293B' } };
+        sheet.getCell('C4').value = 'VIÊN GỖ NÉN';
+        sheet.getCell('C4').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C4').alignment = { vertical: 'middle' };
+        sheet.getCell('L4').value = 'ĐVT : kg';
+        sheet.getCell('L4').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell('L4').alignment = { vertical: 'middle', wrapText: true };
 
-        const lastDataRow = Math.max(7, tickets.length + 6);
-        const totalNetTons = round2(tickets.reduce((s, t) => s + (Number(t.netWeight) || 0), 0));
-        sheet.getRow(5).height = 20;
-        sheet.getCell('F5').value = 'TỔNG TẤN:';
-        sheet.getCell('F5').font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FF1E293B' } };
-        sheet.getCell('F5').alignment = { vertical: 'middle', horizontal: 'right' };
-        sheet.getCell('G5').value = { formula: `SUM(G7:G${lastDataRow})`, result: totalNetTons };
-        sheet.getCell('G5').font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FF4A78C2' } };
-        sheet.getCell('G5').alignment = { vertical: 'middle', horizontal: 'right' };
-        sheet.getCell('G5').numFmt = tonFmt;
+        sheet.getCell('A5').value = 'Khách hàng ( Customer):';
+        sheet.getCell('A5').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell('A5').alignment = { vertical: 'middle' };
+        sheet.getCell('C5').value = customerName || tickets[0]?.customerName || 'EASTWOOD';
+        sheet.getCell('C5').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
+        sheet.getCell('C5').alignment = { vertical: 'middle' };
+
+        // Row 6: blank separator row
 
         const headers = [
-            'STT\n(No)',
-            'Ngày cân\n(Date)',
-            'Số phiếu\n(Serial)',
-            'Số xe\n(Truck no)',
-            'T.Lượng vào\n(Weight in)',
-            'T.Lượng ra\n(Weight out)',
-            'Khối lượng hàng\n(Net Weight)',
-            'Khách hàng\n(Customer)',
-            'Tài xế / Ghi chú\n(Remark)',
-            'Sà lan / Điểm đến\n(Barge)',
-            'Tàu\n(Vessel)',
-            'Giờ vào\n(Time in)',
-            'Giờ ra\n(Time out)'
+            'STT (No)',
+            'Ngày xuất\n(Date)',
+            'Số phiếu (Serial)',
+            'Số xe (Truck no)',
+            'T.Lượng vào (Weight in)',
+            'T.Lượng ra (Weight out)',
+            'T.Lượng hàng (N.Weight)',
+            'Nhập/Xuất (In/Out)',
+            'Kho (Warehouse)',
+            'Ngày cân vào',
+            'Ngày cân ra',
+            'Salan',
+            'Ghi chú'
         ];
 
-        const hRow = sheet.getRow(6);
+        const hRow = sheet.getRow(7);
         headers.forEach((h, i) => {
             const cell = hRow.getCell(i + 1);
             cell.value = h;
-            cell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            cell.fill = primaryHeaderFill;
+            cell.fill = headerFill;
             cell.border = thinBorder;
         });
-        hRow.height = 36;
+        hRow.height = 52.2;
 
         const sortedTickets = [...tickets].sort(compareTicketsOrder);
 
         sortedTickets.forEach((t, idx) => {
-            const rNum = idx + 7;
+            const rNum = idx + 8;
             const row = sheet.getRow(rNum);
-            row.height = 21;
             const dtParts = (t.reportDate || '').split('-').map(Number);
             const excelDate = dtParts.length === 3
                 ? new Date(Date.UTC(dtParts[0]!, (dtParts[1] || 1) - 1, dtParts[2] || 1))
                 : t.reportDate;
 
-            const grossTons = Number(t.grossWeight) || 0;
-            const tareTons = Number(t.tareWeight) || 0;
-            const netTons = Number(t.netWeight) || 0;
+            const grossKg = Math.round((Number(t.grossWeight) || 0) * 1000);
+            const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
+            const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
 
             row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+            row.getCell(1).alignment = { vertical: 'middle', wrapText: true };
 
             row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'dd/mm/yyyy';
-            row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+            row.getCell(2).numFmt = 'mm-dd-yy';
 
             row.getCell(3).value = t.soPhieu || '';
-            row.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-
             row.getCell(4).value = t.vehiclePlate || '';
-            row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
 
-            row.getCell(5).value = grossTons;
-            row.getCell(5).numFmt = tonFmt;
-            row.getCell(5).alignment = { horizontal: 'right', vertical: 'middle' };
+            row.getCell(5).value = grossKg;
+            row.getCell(5).numFmt = kgFmt;
 
-            row.getCell(6).value = tareTons;
-            row.getCell(6).numFmt = tonFmt;
-            row.getCell(6).alignment = { horizontal: 'right', vertical: 'middle' };
+            row.getCell(6).value = tareKg;
+            row.getCell(6).numFmt = kgFmt;
 
-            row.getCell(7).value = netTons;
-            row.getCell(7).numFmt = tonFmt;
-            row.getCell(7).alignment = { horizontal: 'right', vertical: 'middle' };
+            row.getCell(7).value = netKg;
+            row.getCell(7).numFmt = kgFmt;
 
-            row.getCell(8).value = t.customerName || '';
+            row.getCell(8).value = 'xuất';
             row.getCell(8).alignment = { vertical: 'middle' };
 
-            row.getCell(9).value = t.sourceOrRemark || 'BỤI CẦU CẢNG';
-            row.getCell(9).alignment = { vertical: 'middle' };
+            row.getCell(9).value = 'CẦU CẢNG';
 
-            row.getCell(10).value = t.bargeInfo || '';
-            row.getCell(10).alignment = { vertical: 'middle' };
+            row.getCell(10).value = t.weighInTime || '';
+            row.getCell(10).numFmt = 'h:mm:ss';
 
-            row.getCell(11).value = t.vesselName || '';
-            row.getCell(11).alignment = { vertical: 'middle' };
+            row.getCell(11).value = t.weighOutTime || '';
+            row.getCell(11).numFmt = 'h:mm:ss';
 
-            row.getCell(12).value = t.weighInTime || '';
-            row.getCell(12).numFmt = 'hh:mm:ss';
-            row.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+            row.getCell(12).value = t.bargeInfo || t.sourceOrRemark || 'BỤI CẢNG';
 
-            row.getCell(13).value = t.weighOutTime || '';
-            row.getCell(13).numFmt = 'hh:mm:ss';
-            row.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+            row.getCell(13).value = t.rawNote || 'HÀNG BỤI';
+            row.getCell(13).alignment = { vertical: 'middle' };
 
-            const isZebra = idx % 2 === 1;
             for (let c = 1; c <= 13; c++) {
                 const cell = row.getCell(c);
-                cell.font = { name: 'Cambria', family: 1, size: 11, bold: c === 7, color: { argb: 'FF1E293B' } };
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 cell.border = thinBorder;
-                if (isZebra) {
-                    cell.fill = zebraFill;
-                }
             }
         });
 
-        const totalRowNum = sortedTickets.length + 7;
+        const lastDataRow = Math.max(8, sortedTickets.length + 7);
+        const totalRowNum = sortedTickets.length + 8;
+        const totalNetKg = sortedTickets.reduce((s, t) => s + Math.round((Number(t.netWeight) || 0) * 1000), 0);
         const totalRow = sheet.getRow(totalRowNum);
-        totalRow.height = 24;
-        sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
-        totalRow.getCell(1).value = 'TỔNG CỘNG';
-        totalRow.getCell(7).value = { formula: `SUM(G7:G${lastDataRow})`, result: totalNetTons };
+        sheet.mergeCells(`A${totalRowNum}:D${totalRowNum}`);
+        totalRow.getCell(1).value = 'TỔNG';
+        totalRow.getCell(7).value = { formula: `SUM(G8:G${lastDataRow})`, result: totalNetKg };
 
         for (let c = 1; c <= 13; c++) {
             const cell = totalRow.getCell(c);
-            cell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { argb: 'FF1E293B' } };
+            cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = totalFill;
-            cell.alignment = { horizontal: c <= 6 ? 'center' : (c === 7 ? 'right' : undefined), vertical: 'middle' };
             cell.border = thinBorder;
-            if (c === 7) cell.numFmt = tonFmt;
+            if (c <= 4) {
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            }
+            if (c === 5 || c === 6 || c === 7) {
+                cell.numFmt = kgFmt;
+            }
         }
 
         sheet.columns = [
-            { width: 8 },   // STT
-            { width: 14 },  // Ngày cân
-            { width: 15 },  // Số phiếu
-            { width: 15 },  // Số xe
-            { width: 15 },  // TL Vào
-            { width: 15 },  // TL Ra
-            { width: 18 },  // KL Hàng (Tấn)
-            { width: 22 },  // Khách hàng
-            { width: 22 },  // Tài xế / Ghi chú
-            { width: 18 },  // Sà lan
-            { width: 18 },  // Tàu
-            { width: 13 },  // Giờ vào
-            { width: 13 }   // Giờ ra
+            { width: 8 },
+            { width: 14.44 },
+            { width: 15.11 },
+            { width: 12.78 },
+            { width: 16.33 },
+            { width: 15.78 },
+            { width: 18 },
+            { width: 15.11 },
+            { width: 17.44 },
+            { width: 17.33 },
+            { width: 15.22 },
+            { width: 32.66 },
+            { width: 15.78 }
         ];
+
+        sheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 7, zoomScale: 70 }];
+        sheet.autoFilter = `A7:M${lastDataRow}`;
+        sheet.pageSetup = {
+            paperSize: 9,
+            orientation: 'portrait',
+            margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 }
+        };
     },
 
     populateSingleFinalWorksheet(
@@ -5981,13 +6006,17 @@ export const WarehouseInventoryService = {
             bgColor: { indexed: 64 }
         };
 
-        sheet.mergeCells('A1:F1');
+        const includeDirectCol = !isEastwoodCustomer(customerName);
+        const lastColIdx = includeDirectCol ? 6 : 5;
+        const lastColLetter = includeDirectCol ? 'F' : 'E';
+
+        sheet.mergeCells(`A1:${lastColLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO NHẬP- XUẤT KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 14, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 20;
 
-        sheet.mergeCells('A2:F2');
+        sheet.mergeCells(`A2:${lastColLetter}2`);
         sheet.getCell('A2').value = 'DAILY IMPORTED - EXPORTED  REPORT';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 14, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -6017,14 +6046,22 @@ export const WarehouseInventoryService = {
         sheet.getCell('B5').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
         sheet.getCell('B5').alignment = { vertical: 'middle' };
 
-        const headers = [
-            'Ngày\nDate',
-            'Trọng lượng nhập \nImported weight',
-            'Trọng lượng xuất \nExported weight',
-            'Tồn cuối \nStock',
-            'Xá thẳng',
-            'Ghi chú\nRemarks '
-        ];
+        const headers = includeDirectCol
+            ? [
+                'Ngày\nDate',
+                'Trọng lượng nhập \nImported weight',
+                'Trọng lượng xuất \nExported weight',
+                'Tồn cuối \nStock',
+                'Xá thẳng',
+                'Ghi chú\nRemarks '
+            ]
+            : [
+                'Ngày\nDate',
+                'Trọng lượng nhập \nImported weight',
+                'Trọng lượng xuất \nExported weight',
+                'Tồn cuối \nStock',
+                'Ghi chú\nRemarks '
+            ];
         const hRow = sheet.getRow(7);
         headers.forEach((h, i) => {
             const cell = hRow.getCell(i + 1);
@@ -6057,7 +6094,7 @@ export const WarehouseInventoryService = {
             initRow.getCell(4).value = openKg;
             initRow.getCell(4).numFmt = '#,##0';
             initRow.getCell(4).alignment = { vertical: 'middle', wrapText: true };
-            for (let c = 1; c <= 6; c++) {
+            for (let c = 1; c <= lastColIdx; c++) {
                 initRow.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 initRow.getCell(c).border = thinBorder;
             }
@@ -6108,17 +6145,22 @@ export const WarehouseInventoryService = {
             row.getCell(4).numFmt = '#,##0';
             row.getCell(4).alignment = { vertical: 'middle', wrapText: true };
 
-            row.getCell(5).value = {
-                formula: `SUMIF('${directSheetName}'!B:B,A${rNum},'${directSheetName}'!G:G)`,
-                result: dirKg
-            };
-            row.getCell(5).numFmt = '#,##0';
-            row.getCell(5).alignment = { vertical: 'middle', wrapText: true };
+            if (includeDirectCol) {
+                row.getCell(5).value = {
+                    formula: `SUMIF('${directSheetName}'!B:B,A${rNum},'${directSheetName}'!G:G)`,
+                    result: dirKg
+                };
+                row.getCell(5).numFmt = '#,##0';
+                row.getCell(5).alignment = { vertical: 'middle', wrapText: true };
 
-            row.getCell(6).value = r.remark || '';
-            row.getCell(6).alignment = { vertical: 'middle', wrapText: true };
+                row.getCell(6).value = r.remark || '';
+                row.getCell(6).alignment = { vertical: 'middle', wrapText: true };
+            } else {
+                row.getCell(5).value = r.remark || '';
+                row.getCell(5).alignment = { vertical: 'middle', wrapText: true };
+            }
 
-            for (let c = 1; c <= 6; c++) {
+            for (let c = 1; c <= lastColIdx; c++) {
                 row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 row.getCell(c).border = thinBorder;
             }
@@ -6145,19 +6187,21 @@ export const WarehouseInventoryService = {
         totalRow.getCell(4).value = { formula: `D${lastDataRow}`, result: closingKg };
         totalRow.getCell(4).alignment = { vertical: 'middle', wrapText: true };
         totalRow.getCell(4).numFmt = '#,##0';
-        totalRow.getCell(5).value = { formula: `SUM(E8:E${lastDataRow})`, result: totalDirKg };
-        totalRow.getCell(5).alignment = { vertical: 'middle', wrapText: true };
-        totalRow.getCell(5).numFmt = '#,##0';
+        if (includeDirectCol) {
+            totalRow.getCell(5).value = { formula: `SUM(E8:E${lastDataRow})`, result: totalDirKg };
+            totalRow.getCell(5).alignment = { vertical: 'middle', wrapText: true };
+            totalRow.getCell(5).numFmt = '#,##0';
+        }
 
-        for (let c = 1; c <= 6; c++) {
+        for (let c = 1; c <= lastColIdx; c++) {
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.border = thinBorder;
         }
 
-        sheet.columns = [
-            { width: 24.4 }, { width: 21.8 }, { width: 22.8 }, { width: 24.7 }, { width: 24.7 }, { width: 27.9 }
-        ];
+        sheet.columns = includeDirectCol
+            ? [{ width: 24.4 }, { width: 21.8 }, { width: 22.8 }, { width: 24.7 }, { width: 24.7 }, { width: 27.9 }]
+            : [{ width: 24.4 }, { width: 21.8 }, { width: 22.8 }, { width: 24.7 }, { width: 27.9 }];
     },
 
     populateCombined123FinalWorksheet(
@@ -6535,7 +6579,7 @@ export const WarehouseInventoryService = {
             row.getCell(16).alignment = { vertical: 'middle' };
             row.getCell(17).value = t.carrierName || '';
             row.getCell(17).alignment = { vertical: 'middle' };
-            row.getCell(18).value = t.rawNote || '';
+            row.getCell(18).value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
             row.getCell(18).alignment = { vertical: 'middle' };
 
             for (let c = 1; c <= 18; c++) {
