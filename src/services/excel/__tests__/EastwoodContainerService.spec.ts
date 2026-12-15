@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     extractContainerNumbers,
     detectBoardType,
@@ -406,5 +406,34 @@ describe('EastwoodContainerService', () => {
         expect(statuses.summary.totalTracked).toBe(3);
         expect(statuses.summary.emptyCount).toBe(0);
         expect(statuses.summary.returnedCount).toBe(3);
+    });
+
+    it('preserves local IndexedDB events and auto-pushes them when cloud table is newly created and empty', async () => {
+        const { dbContext } = await import('@/services/storage/DBContext');
+        const { supabase } = await import('@/supabase');
+        const { EastwoodContainerService } = await import('../EastwoodContainerService');
+
+        const localSample = buildBaselineContainerEvents(['WHLU2904564'], 'EMPTY_YARD', '2026-11-25');
+        await dbContext.set('eastwood_container_events', localSample);
+
+        const upsertMock = vi.fn().mockResolvedValue({ error: null });
+        const fromSpy = vi.spyOn(supabase, 'from').mockImplementation(() => ({
+            select: () => ({
+                order: () => ({
+                    range: vi.fn().mockResolvedValue({ data: [], error: null })
+                })
+            }),
+            upsert: upsertMock
+        }) as any);
+
+        try {
+            const loaded = await EastwoodContainerService.getEvents();
+            expect(loaded).toHaveLength(1);
+            expect(loaded[0]!.containerNo).toBe('WHLU2904564');
+            expect(upsertMock).toHaveBeenCalledTimes(1);
+            expect(EastwoodContainerService.getLastCloudError()).toBeNull();
+        } finally {
+            fromSpy.mockRestore();
+        }
     });
 });

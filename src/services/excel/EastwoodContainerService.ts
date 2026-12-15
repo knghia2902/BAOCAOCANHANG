@@ -846,7 +846,53 @@ export function applyContainerNumberFixes(
     });
 }
 
+let lastCloudSyncError: string | null = null;
+
+async function pushEventsChunksToSupabase(
+    list: EastwoodContainerEvent[]
+): Promise<string | undefined> {
+    if (!list || list.length === 0) return undefined;
+    try {
+        const rows = list.map(mapEventToDbRow);
+        const chunkSize = 500;
+        for (let i = 0; i < rows.length; i += chunkSize) {
+            const chunk = rows.slice(i, i + chunkSize);
+            const { error } = await supabase
+                .from('eastwood_container_events')
+                .upsert(chunk, { onConflict: 'id' });
+            if (error) {
+                console.warn('Supabase upsert eastwood_container_events error:', error.message);
+                return error.message;
+            }
+        }
+        return undefined;
+    } catch (err: any) {
+        return err?.message || String(err);
+    }
+}
+
 export const EastwoodContainerService = {
+    getLastCloudError(): string | null {
+        return lastCloudSyncError;
+    },
+
+    async syncLocalToCloud(): Promise<{ pushed: number; error?: string }> {
+        const cached = await dbContext.get<EastwoodContainerEvent[]>(LOCAL_EVENTS_KEY);
+        const localList = Array.isArray(cached) ? cached : [];
+        if (localList.length === 0) {
+            // Still probe Supabase table health so caller knows if table is missing
+            const { error } = await supabase
+                .from('eastwood_container_events')
+                .select('id')
+                .limit(1);
+            lastCloudSyncError = error ? error.message : null;
+            return { pushed: 0, error: error?.message };
+        }
+        const err = await pushEventsChunksToSupabase(localList);
+        lastCloudSyncError = err || null;
+        return { pushed: err ? 0 : localList.length, error: err };
+    },
+
     async getEvents(): Promise<EastwoodContainerEvent[]> {
         try {
             const allRows: any[] = [];
@@ -862,6 +908,7 @@ export const EastwoodContainerService = {
                     .range(from, from + pageSize - 1);
 
                 if (error) {
+                    lastCloudSyncError = error.message;
                     console.warn('Supabase eastwood_container_events fallback to IndexedDB:', error.message);
                     const cached = await dbContext.get<EastwoodContainerEvent[]>(LOCAL_EVENTS_KEY);
                     return Array.isArray(cached) ? cached : [];
@@ -877,9 +924,23 @@ export const EastwoodContainerService = {
             }
 
             const mapped = allRows.map(mapDbRowToEvent);
+
+            // CRITICAL SAFETY: If cloud table is newly created & empty, NEVER overwrite local IndexedDB with [].
+            // Instead, automatically push local events up to Supabase so all other devices can see them.
+            if (mapped.length === 0) {
+                const cached = await dbContext.get<EastwoodContainerEvent[]>(LOCAL_EVENTS_KEY);
+                if (Array.isArray(cached) && cached.length > 0) {
+                    const pushErr = await pushEventsChunksToSupabase(cached);
+                    lastCloudSyncError = pushErr || null;
+                    return cached;
+                }
+            }
+
+            lastCloudSyncError = null;
             await dbContext.set(LOCAL_EVENTS_KEY, mapped);
             return mapped;
-        } catch (err) {
+        } catch (err: any) {
+            lastCloudSyncError = err?.message || String(err);
             console.warn('getEvents fallback to IndexedDB:', err);
             const cached = await dbContext.get<EastwoodContainerEvent[]>(LOCAL_EVENTS_KEY);
             return Array.isArray(cached) ? cached : [];
@@ -938,24 +999,8 @@ export const EastwoodContainerService = {
         await dbContext.set(LOCAL_EVENTS_KEY, nextAll);
 
         // Push to Supabase in chunks of 500
-        let cloudError: string | undefined;
-        try {
-            const rows = mergedToSave.map(mapEventToDbRow);
-            const chunkSize = 500;
-            for (let i = 0; i < rows.length; i += chunkSize) {
-                const chunk = rows.slice(i, i + chunkSize);
-                const { error } = await supabase
-                    .from('eastwood_container_events')
-                    .upsert(chunk, { onConflict: 'id' });
-                if (error) {
-                    cloudError = error.message;
-                    console.warn('Supabase upsert eastwood_container_events error:', error.message);
-                    break;
-                }
-            }
-        } catch (err: any) {
-            cloudError = err?.message || String(err);
-        }
+        const cloudError = await pushEventsChunksToSupabase(mergedToSave);
+        lastCloudSyncError = cloudError || null;
 
         return { added, updated, total: uniqueList.length, cloudError };
     },

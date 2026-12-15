@@ -209,15 +209,45 @@ function formatTons(kg: number | undefined | null): string {
     return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+const syncingCloud = ref(false);
+const cloudSyncWarning = ref('');
+
 async function loadEvents() {
     loading.value = true;
     try {
         events.value = await EastwoodContainerService.getEvents();
+        const err = EastwoodContainerService.getLastCloudError();
+        cloudSyncWarning.value = err || '';
     } catch (err: any) {
         console.error('Lỗi tải dữ liệu Container Eastwood:', err);
         addToast('Không thể tải dữ liệu Container Eastwood: ' + (err?.message || err), 'error');
     } finally {
         loading.value = false;
+    }
+}
+
+async function handleSyncLocalToCloud() {
+    syncingCloud.value = true;
+    try {
+        const res = await EastwoodContainerService.syncLocalToCloud();
+        if (res.error) {
+            cloudSyncWarning.value = res.error;
+            addToast(`Chưa đồng bộ được lên Database: ${res.error}`, 'error');
+        } else {
+            cloudSyncWarning.value = '';
+            await loadEvents();
+            syncChannel.postMessage({ type: 'eastwood_containers_updated' });
+            addToast(
+                res.pushed > 0
+                    ? `Đã đồng bộ thành công ${res.pushed} bản ghi Container lên Database Supabase!`
+                    : 'Kết nối Database Supabase bình thường, dữ liệu đã đồng bộ!',
+                'success'
+            );
+        }
+    } catch (err: any) {
+        addToast('Lỗi đồng bộ Cloud: ' + (err?.message || err), 'error');
+    } finally {
+        syncingCloud.value = false;
     }
 }
 
@@ -243,7 +273,7 @@ async function handleHistoryExcelSelected(e: Event) {
         if (res.errors.length > 0 && res.haCount + res.loadCount + res.traCount + res.emptyLegacyCount === 0) {
             addToast(res.errors[0]!, 'error');
         } else {
-            const msg = `Đã nạp lịch sử từ "${file.name}": Hạ Cont ${res.haCount}, Load Cont ${res.loadCount}, Trả Cont ${res.traCount}${res.emptyLegacyCount > 0 ? `, Cont rỗng cũ ${res.emptyLegacyCount}` : ''} (+${res.added} mới, ${res.updated} cập nhật)`;
+            const msg = `Đã nạp lịch sử từ "${file.name}": Hạ Cont ${res.haCount}, Load Cont ${res.loadCount}, Trả Cont ${res.traCount}${res.emptyLegacyCount > 0 ? `, Cont rỗng cũ ${res.emptyLegacyCount}` : ''} (+${res.added} mới, ${res.updated} cập nhật)${res.errors.length > 0 ? ` — Cảnh báo Cloud: ${res.errors[0]}` : ''}`;
             addToast(msg, res.errors.length > 0 ? 'info' : 'success');
         }
     } catch (err: any) {
@@ -305,7 +335,7 @@ async function handleScaleFilesSelected(e: Event) {
         const ld = finalEvents.filter(x => x.flowType === 'LOAD_CONT').length;
         const tr = finalEvents.filter(x => x.flowType === 'TRA_CONT').length;
         addToast(
-            `Đã nạp ${finalEvents.length} container Eastwood (Hạ: ${ha}, Load: ${ld}, Trả rỗng: ${tr} • +${res.added} mới, ${res.updated} cập nhật)`,
+            `Đã nạp ${finalEvents.length} container Eastwood (Hạ: ${ha}, Load: ${ld}, Trả rỗng: ${tr} • +${res.added} mới, ${res.updated} cập nhật)${res.cloudError ? ` — Chỉ mới lưu local (lỗi Cloud: ${res.cloudError})` : ''}`,
             res.cloudError ? 'info' : 'success'
         );
     } catch (err: any) {
@@ -440,7 +470,7 @@ async function confirmSaveBaseline() {
                     ? 'Đã trả nhà máy'
                     : 'Cont có hàng';
         addToast(
-            `Đã nạp ${baselineEvents.length} ${label} vào Tồn đầu kỳ (+${res.added} mới, ${res.updated} cập nhật)`,
+            `Đã nạp ${baselineEvents.length} ${label} vào Tồn đầu kỳ (+${res.added} mới, ${res.updated} cập nhật)${res.cloudError ? ` — Chỉ mới lưu local (lỗi Cloud: ${res.cloudError})` : ''}`,
             res.cloudError ? 'info' : 'success'
         );
         showBaselineModal.value = false;
@@ -545,6 +575,18 @@ onMounted(() => {
                     </button>
 
                     <button
+                        v-if="canImport"
+                        type="button"
+                        :disabled="syncingCloud"
+                        @click="handleSyncLocalToCloud"
+                        class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Đẩy dữ liệu bãi container đang lưu cục bộ lên Database Supabase"
+                    >
+                        <span class="material-symbols-outlined text-sm" :class="{ 'animate-spin': syncingCloud }">{{ syncingCloud ? 'sync' : 'cloud_upload' }}</span>
+                        <span>{{ syncingCloud ? 'Đang đồng bộ...' : 'Đồng bộ Cloud' }}</span>
+                    </button>
+
+                    <button
                         v-if="canExport"
                         type="button"
                         :disabled="exportingExcel || events.length === 0"
@@ -565,6 +607,28 @@ onMounted(() => {
                         <span>Xóa hết</span>
                     </button>
                 </div>
+            </div>
+
+            <!-- Cloud Sync Warning Banner -->
+            <div
+                v-if="cloudSyncWarning"
+                class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
+            >
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-base shrink-0 text-rose-600">cloud_off</span>
+                    <span class="truncate">
+                        Dữ liệu Bãi Container hiện chỉ lưu cục bộ trên máy này (chưa đồng bộ Database: {{ cloudSyncWarning }}).
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    :disabled="syncingCloud"
+                    @click="handleSyncLocalToCloud"
+                    class="h-7 px-3 bg-rose-600 text-white text-xs font-bold rounded-[8px] hover:bg-rose-700 active:scale-[0.98] transition-all flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                    <span class="material-symbols-outlined text-sm">cloud_upload</span>
+                    <span>Thử đồng bộ lại</span>
+                </button>
             </div>
 
             <!-- Compact Tab Switcher (DESIGN.md Section 6) -->
