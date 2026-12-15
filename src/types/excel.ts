@@ -197,6 +197,31 @@ export interface CustomWarehouseCustomer {
     updatedAt?: string;
 }
 
+export type ReportCustomerKey = 'KHO_4' | 'KHO_4_BK' | 'KHO_123' | `CUSTOM:${string}`;
+
+export type ReportSheetKey = 'import' | 'export' | 'direct' | 'portDust' | 'final';
+
+export interface ReportColumnItem {
+    key: string;
+    label?: string;
+    enabled: boolean;
+}
+
+export interface ReportColumnMeta {
+    key: string;
+    uiLabel: string;
+    excelHeader: string;
+    width: number;
+    requiredForFormula?: boolean;
+}
+
+export interface CustomerReportTemplateConfig {
+    customerKey: ReportCustomerKey;
+    sheets: Partial<Record<ReportSheetKey, ReportColumnItem[]>>;
+    updatedAt?: string;
+    updatedBy?: string;
+}
+
 export interface WarehouseVehicleMap {
     vehiclePlate: string; // Normalized key (uppercase alphanumeric)
     displayPlate: string; // Display plate (e.g. 50H-235.64)

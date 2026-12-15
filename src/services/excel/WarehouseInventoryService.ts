@@ -1,6 +1,16 @@
 import { supabase } from '@/supabase';
 import { dbContext } from '@/services/storage/DBContext';
 import { SettingsService } from '@/services/storage/SettingsService';
+import {
+    colIndexToLetter,
+    resolveReportCustomerKey,
+    getDefaultReportColumnsMeta,
+    getDefaultReportTemplate,
+    normalizeCustomerReportTemplate,
+    resolveActiveColumns,
+    buildColumnLayout,
+    type SheetColumnLayout
+} from '@/services/excel/WarehouseReportTemplates';
 import { WeighbridgeService, type Vessel, normalizeMainPlate, isSameScaleTicket } from '@/services/weighbridge/WeighbridgeService';
 import { VehicleService } from '@/services/excel/VehicleService';
 import type {
@@ -10,6 +20,9 @@ import type {
     WarehouseInventoryTicket,
     WarehouseConfig,
     CustomWarehouseCustomer,
+    ReportCustomerKey,
+    ReportColumnItem,
+    CustomerReportTemplateConfig,
     WarehouseVehicleMap,
     WarehouseFinalRow,
     WarehouseImportSummary,
@@ -25,6 +38,7 @@ const LOCAL_CONFIGS_KEY = 'warehouse_configs';
 const LOCAL_VEHICLES_KEY = 'warehouse_vehicles';
 const LOCAL_VISUAL_MAP_KEY = 'warehouse_visual_map';
 const LOCAL_CUSTOM_CUSTOMERS_KEY = 'warehouse_custom_customers';
+const LOCAL_REPORT_TEMPLATES_KEY = 'warehouse_report_templates';
 
 function round2(n: number): number {
     return Math.round((Number(n) || 0) * 1000) / 1000;
@@ -1965,6 +1979,9 @@ let ticketsInFlight: Promise<WarehouseInventoryTicket[]> | null = null;
 let customCustomersMemoryCache: { data: CustomWarehouseCustomer[]; timestamp: number } | null = null;
 let customCustomersInFlight: Promise<CustomWarehouseCustomer[]> | null = null;
 
+let reportTemplatesMemoryCache: { data: Record<string, CustomerReportTemplateConfig>; timestamp: number } | null = null;
+let reportTemplatesInFlight: Promise<Record<string, CustomerReportTemplateConfig>> | null = null;
+
 export function invalidateInventoryCaches() {
     visualMapMemoryCache = null;
     visualMapInFlight = null;
@@ -1976,6 +1993,8 @@ export function invalidateInventoryCaches() {
     ticketsInFlight = null;
     customCustomersMemoryCache = null;
     customCustomersInFlight = null;
+    reportTemplatesMemoryCache = null;
+    reportTemplatesInFlight = null;
 }
 
 export const WarehouseInventoryService = {
@@ -1983,6 +2002,9 @@ export const WarehouseInventoryService = {
     normalizePlateKey,
     normalizeCustomerKey,
     isTicketForCustomCustomer,
+    getReportCustomerKey: resolveReportCustomerKey,
+    getDefaultReportColumnsMeta,
+    getDefaultReportTemplate,
     computeReportDate,
     parseToIsoDate,
     parseToTimeStr,
@@ -2319,6 +2341,101 @@ export const WarehouseInventoryService = {
             console.warn('deleteCustomCustomer SettingsService fallback:', err);
         }
 
+        return true;
+    },
+
+    async getReportTemplates(forceRefresh = false): Promise<Record<string, CustomerReportTemplateConfig>> {
+        if (!isInventoryTestEnv && !forceRefresh && reportTemplatesMemoryCache && (Date.now() - reportTemplatesMemoryCache.timestamp < INVENTORY_CACHE_TTL)) {
+            return reportTemplatesMemoryCache.data;
+        }
+        if (!isInventoryTestEnv && !forceRefresh && reportTemplatesInFlight) {
+            return reportTemplatesInFlight;
+        }
+
+        const run = async (): Promise<Record<string, CustomerReportTemplateConfig>> => {
+            const local = (await dbContext.get<Record<string, CustomerReportTemplateConfig>>(LOCAL_REPORT_TEMPLATES_KEY)) || {};
+            let result: Record<string, CustomerReportTemplateConfig> =
+                local && typeof local === 'object' ? { ...local } : {};
+
+            try {
+                const settings = await SettingsService.getSettings(forceRefresh);
+                const remote = settings?.warehouse_report_templates;
+                if (remote && typeof remote === 'object') {
+                    result = { ...remote };
+                    await dbContext.set(LOCAL_REPORT_TEMPLATES_KEY, result);
+                }
+            } catch (err) {
+                console.warn('getReportTemplates settings fallback:', err);
+            }
+
+            if (!isInventoryTestEnv) {
+                reportTemplatesMemoryCache = { data: result, timestamp: Date.now() };
+            }
+            return result;
+        };
+
+        if (isInventoryTestEnv) {
+            return run();
+        }
+        reportTemplatesInFlight = run().finally(() => {
+            reportTemplatesInFlight = null;
+        });
+        return reportTemplatesInFlight;
+    },
+
+    async getCustomerReportTemplate(
+        customerKey: ReportCustomerKey,
+        forceRefresh = false
+    ): Promise<CustomerReportTemplateConfig> {
+        const all = await this.getReportTemplates(forceRefresh);
+        return normalizeCustomerReportTemplate(customerKey, all[customerKey]);
+    },
+
+    async saveReportTemplate(
+        customerKey: ReportCustomerKey,
+        config: CustomerReportTemplateConfig
+    ): Promise<boolean> {
+        const current = await this.getReportTemplates();
+        const normalized = normalizeCustomerReportTemplate(customerKey, {
+            ...config,
+            customerKey,
+            updatedAt: new Date().toISOString()
+        });
+        const updated: Record<string, CustomerReportTemplateConfig> = {
+            ...current,
+            [customerKey]: normalized
+        };
+
+        await dbContext.set(LOCAL_REPORT_TEMPLATES_KEY, updated);
+        if (!isInventoryTestEnv) {
+            reportTemplatesMemoryCache = { data: updated, timestamp: Date.now() };
+        }
+
+        try {
+            await SettingsService.updateSettings({ warehouse_report_templates: updated });
+        } catch (err) {
+            console.warn('saveReportTemplate SettingsService fallback:', err);
+        }
+        return true;
+    },
+
+    async resetReportTemplate(customerKey: ReportCustomerKey): Promise<boolean> {
+        reportTemplatesMemoryCache = null;
+        const current = await this.getReportTemplates();
+        const updated: Record<string, CustomerReportTemplateConfig> = { ...current };
+        delete updated[customerKey];
+
+        await dbContext.set(LOCAL_REPORT_TEMPLATES_KEY, updated);
+        if (!isInventoryTestEnv) {
+            reportTemplatesMemoryCache = { data: updated, timestamp: Date.now() };
+        }
+
+        try {
+            await SettingsService.updateSettings({ warehouse_report_templates: updated });
+            SettingsService.invalidateCache();
+        } catch (err) {
+            console.warn('resetReportTemplate SettingsService fallback:', err);
+        }
         return true;
     },
 
@@ -4721,6 +4838,7 @@ export const WarehouseInventoryService = {
             toDate?: string;
             customerFilter?: string;
             customConfig?: WarehouseConfig;
+            reportTemplate?: CustomerReportTemplateConfig;
         }
     ): Promise<{ buffer: ArrayBuffer; filename: string }> {
         const ExcelJS = await import('exceljs');
@@ -4813,13 +4931,41 @@ export const WarehouseInventoryService = {
         });
 
         if (physicalWhId === 'KHO 4' || customerFilter) {
+            const reportCustomerKey = resolveReportCustomerKey(warehouseId, customerFilter);
+            const reportTemplate = options?.reportTemplate
+                ? normalizeCustomerReportTemplate(reportCustomerKey, options.reportTemplate)
+                : await this.getCustomerReportTemplate(reportCustomerKey);
+
             // 1. Sheet IMPORT X
             const wsImport = workbook.addWorksheet(importSheetName);
-            this.populateImportWorksheet(wsImport, physicalWhId, config.currentCustomer, whImports);
+            const importLayout = this.populateImportWorksheet(
+                wsImport,
+                physicalWhId,
+                config.currentCustomer,
+                whImports,
+                reportTemplate.sheets?.import
+            );
 
             // 2. Sheet EXPORT X
             const wsExport = workbook.addWorksheet(exportSheetName);
-            this.populateExportWorksheet(wsExport, physicalWhId, config.currentCustomer, whExports);
+            const exportLayout = this.populateExportWorksheet(
+                wsExport,
+                physicalWhId,
+                config.currentCustomer,
+                whExports,
+                reportTemplate.sheets?.export
+            );
+
+            // Pre-compute XÁ THẲNG layout so FINAL X stays Sheet #3 while referencing exact dynamic columns
+            const directActiveCols = resolveActiveColumns(
+                reportTemplate.sheets?.direct,
+                getDefaultReportColumnsMeta(reportCustomerKey, 'direct')
+            );
+            const directLayout = buildColumnLayout(
+                directActiveCols,
+                8,
+                Math.max(8, directTickets.length + 7)
+            );
 
             // 3. Sheet FINAL X
             const wsFinal = workbook.addWorksheet(finalSheetName);
@@ -4832,12 +4978,19 @@ export const WarehouseInventoryService = {
                 directSheetName,
                 finalCalc.openingStockBeforeFilter,
                 finalCalc.rows,
-                config.initialDate
+                config.initialDate,
+                reportTemplate.sheets?.final,
+                { importLayout, exportLayout, directLayout }
             );
 
             // 4. Sheet XÁ THẲNG
             const wsDirect = workbook.addWorksheet(directSheetName);
-            this.populateDirectWorksheet(wsDirect, directTickets, config.currentCustomer);
+            this.populateDirectWorksheet(
+                wsDirect,
+                directTickets,
+                config.currentCustomer,
+                reportTemplate.sheets?.direct
+            );
 
             // 5. Sheet BỤI CẦU CẢNG (Nếu có các phiếu isPortDustTicket trong khoảng thời gian đang lọc)
             const portDustTickets = allTickets.filter(t => {
@@ -4850,7 +5003,13 @@ export const WarehouseInventoryService = {
             });
             if (portDustTickets.length > 0) {
                 const wsPortDust = workbook.addWorksheet('BỤI CẢNG');
-                this.populatePortDustWorksheet(wsPortDust, portDustTickets, config.currentCustomer, physicalWhId);
+                this.populatePortDustWorksheet(
+                    wsPortDust,
+                    portDustTickets,
+                    config.currentCustomer,
+                    physicalWhId,
+                    reportTemplate.sheets?.portDust
+                );
             }
         } else {
             // Kho 1, 2, 3 (Gỗ Bình Định): The Excel report for GBD is a single workbook containing all 8 sheets:
@@ -4878,6 +5037,7 @@ export const WarehouseInventoryService = {
         filterByCatalog?: boolean;
         fromDate?: string;
         toDate?: string;
+        reportTemplate?: CustomerReportTemplateConfig;
     }): Promise<{ buffer: ArrayBuffer; filename: string }> {
         const ExcelJS = await import('exceljs');
         const workbook = new ExcelJS.Workbook();
@@ -4925,37 +5085,57 @@ export const WarehouseInventoryService = {
         const calc2 = computeWarehouseFinalTable('KHO 2', allTickets, cfg2, calcOpts);
         const calc3 = computeWarehouseFinalTable('KHO 3', allTickets, cfg3, calcOpts);
 
+        const reportTemplate = options?.reportTemplate
+            ? normalizeCustomerReportTemplate('KHO_123', options.reportTemplate)
+            : await this.getCustomerReportTemplate('KHO_123');
+
+        const gbdImportLayout = buildColumnLayout(
+            resolveActiveColumns(reportTemplate.sheets?.import, getDefaultReportColumnsMeta('KHO_123', 'import')),
+            14,
+            14
+        );
+        const gbdExportLayout = buildColumnLayout(
+            resolveActiveColumns(reportTemplate.sheets?.export, getDefaultReportColumnsMeta('KHO_123', 'export')),
+            8,
+            8
+        );
+
         // 1. Sheet FINAL (3 horizontal tables side-by-side: A..E, G..K, M..Q)
         const wsFinal = workbook.addWorksheet('FINAL');
-        this.populateCombined123FinalWorksheet(wsFinal, [
-            {
-                whId: 'KHO 1',
-                customer: cfg1.currentCustomer,
-                importSheet: 'IMPORT 1',
-                exportSheet: 'EXPORT 1',
-                startCol: 1,
-                openingStock: calc1.openingStockBeforeFilter,
-                rows: calc1.rows
-            },
-            {
-                whId: 'KHO 2',
-                customer: cfg2.currentCustomer,
-                importSheet: 'IMPORT 2',
-                exportSheet: 'EXPORT 2',
-                startCol: 7,
-                openingStock: calc2.openingStockBeforeFilter,
-                rows: calc2.rows
-            },
-            {
-                whId: 'KHO 3',
-                customer: cfg3.currentCustomer,
-                importSheet: 'IMPORT KHO 3',
-                exportSheet: 'EXPORT KH 3',
-                startCol: 13,
-                openingStock: calc3.openingStockBeforeFilter,
-                rows: calc3.rows
-            }
-        ]);
+        this.populateCombined123FinalWorksheet(
+            wsFinal,
+            [
+                {
+                    whId: 'KHO 1',
+                    customer: cfg1.currentCustomer,
+                    importSheet: 'IMPORT 1',
+                    exportSheet: 'EXPORT 1',
+                    startCol: 1,
+                    openingStock: calc1.openingStockBeforeFilter,
+                    rows: calc1.rows
+                },
+                {
+                    whId: 'KHO 2',
+                    customer: cfg2.currentCustomer,
+                    importSheet: 'IMPORT 2',
+                    exportSheet: 'EXPORT 2',
+                    startCol: 7,
+                    openingStock: calc2.openingStockBeforeFilter,
+                    rows: calc2.rows
+                },
+                {
+                    whId: 'KHO 3',
+                    customer: cfg3.currentCustomer,
+                    importSheet: 'IMPORT KHO 3',
+                    exportSheet: 'EXPORT KH 3',
+                    startCol: 13,
+                    openingStock: calc3.openingStockBeforeFilter,
+                    rows: calc3.rows
+                }
+            ],
+            reportTemplate.sheets?.final,
+            { importLayout: gbdImportLayout, exportLayout: gbdExportLayout }
+        );
 
         // 2. Sheets IMPORT 1, EXPORT 1, IMPORT 2, EXPORT 2, IMPORT KHO 3, EXPORT KH 3
         const whDefs: Array<{ wh: WarehouseId; impName: string; expName: string }> = [
@@ -4970,7 +5150,8 @@ export const WarehouseInventoryService = {
                 wsImp,
                 def.wh,
                 configs[def.wh].currentCustomer,
-                allTickets.filter(t => !isPortDustTicket(t) && t.warehouseId === def.wh && t.flowType === 'IMPORT')
+                allTickets.filter(t => !isPortDustTicket(t) && t.warehouseId === def.wh && t.flowType === 'IMPORT'),
+                reportTemplate.sheets?.import
             );
 
             const wsExp = workbook.addWorksheet(def.expName);
@@ -4978,7 +5159,8 @@ export const WarehouseInventoryService = {
                 wsExp,
                 def.wh,
                 configs[def.wh].currentCustomer,
-                allTickets.filter(t => !isPortDustTicket(t) && t.warehouseId === def.wh && t.flowType === 'EXPORT')
+                allTickets.filter(t => !isPortDustTicket(t) && t.warehouseId === def.wh && t.flowType === 'EXPORT'),
+                reportTemplate.sheets?.export
             );
         }
 
@@ -4987,7 +5169,8 @@ export const WarehouseInventoryService = {
         this.populateGbdDirectWorksheet(
             wsDirect,
             allTickets.filter(t => !isPortDustTicket(t) && t.flowType === 'DIRECT' && getTicketCustomerGroup(t, configs) === 'KHO_123'),
-            configs['KHO 1'].currentCustomer
+            configs['KHO 1'].currentCustomer,
+            reportTemplate.sheets?.direct
         );
 
         // 4. Sheet BỤI CẦU CẢNG (Nếu có các phiếu isPortDustTicket trong khoảng thời gian đang lọc)
@@ -4999,7 +5182,13 @@ export const WarehouseInventoryService = {
         });
         if (portDustTickets.length > 0) {
             const wsPortDust = workbook.addWorksheet('BỤI CẢNG');
-            this.populatePortDustWorksheet(wsPortDust, portDustTickets, configs['KHO 1']?.currentCustomer, 'KHO 1-2-3');
+            this.populatePortDustWorksheet(
+                wsPortDust,
+                portDustTickets,
+                configs['KHO 1']?.currentCustomer,
+                'KHO 1-2-3',
+                reportTemplate.sheets?.portDust
+            );
         }
 
         const now = new Date();
@@ -5018,6 +5207,7 @@ export const WarehouseInventoryService = {
         filterByCatalog?: boolean;
         fromDate?: string;
         toDate?: string;
+        reportTemplate?: CustomerReportTemplateConfig;
     }): Promise<{ buffer: ArrayBuffer; filename: string }> {
         return this.exportCombined123WarehouseWorkbook(options);
     },
@@ -5279,8 +5469,9 @@ export const WarehouseInventoryService = {
         sheet: any,
         warehouseId: WarehouseId,
         customerName: string,
-        tickets: WarehouseInventoryTicket[]
-    ) {
+        tickets: WarehouseInventoryTicket[],
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -5294,14 +5485,24 @@ export const WarehouseInventoryService = {
             fgColor: { theme: 9, tint: 0.3999755851924192 },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_4', 'import')
+        );
+        const colCount = activeCols.length;
+        const lastDataRow = Math.max(7, tickets.length + 6);
+        const layout = buildColumnLayout(activeCols, 7, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const facCol = layout.colLetters.factoryWeight;
+        const bannerEndLetter = colIndexToLetter(Math.min(Math.max(1, colCount), 12));
 
-        sheet.mergeCells('A1:L1');
+        sheet.mergeCells(`A1:${bannerEndLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN NHẬP KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 20;
 
-        sheet.mergeCells('A2:L2');
+        sheet.mergeCells(`A2:${bannerEndLetter}2`);
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -5334,31 +5535,13 @@ export const WarehouseInventoryService = {
         sheet.getCell('C5').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C5').alignment = { horizontal: 'left', vertical: 'middle' };
 
-        const headers = [
-            'STT (No)',
-            'Ngày nhập\nDate',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Cân Nhà Máy',
-            'Chênh lệch',
-            'Ghi chú',
-            'Ghi chú 2',
-            'Nhà xe',
-            'Loại hàng'
-        ];
         const hRow = sheet.getRow(6);
-        headers.forEach((h, i) => {
-            const colIdx = i + 1;
-            const cell = hRow.getCell(colIdx);
-            cell.value = h;
+        activeCols.forEach((col, i) => {
+            const cell = hRow.getCell(i + 1);
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            cell.fill = colIdx === 14
+            cell.fill = col.key === 'carrierName'
                 ? { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' }, bgColor: { indexed: 64 } }
                 : greenHeaderFill;
             cell.border = thinBorder;
@@ -5377,59 +5560,92 @@ export const WarehouseInventoryService = {
             const grossKg = Math.round((Number(t.grossWeight) || 0) * 1000);
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
+            const hasFactory = t.factoryWeight != null && t.factoryWeight > 0;
+            const factoryKg = hasFactory ? Math.round(Number(t.factoryWeight) * 1000) : 0;
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'mm-dd-yy';
-            row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(3).value = t.soPhieu;
-            row.getCell(3).alignment = { vertical: 'middle' };
-            row.getCell(4).value = t.vehiclePlate;
-            row.getCell(4).alignment = { vertical: 'middle' };
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-            row.getCell(5).alignment = { vertical: 'middle' };
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-            row.getCell(6).alignment = { vertical: 'middle' };
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-            row.getCell(7).alignment = { vertical: 'middle' };
-            row.getCell(8).value = t.weighInTime || '';
-            row.getCell(8).numFmt = 'h:mm:ss';
-            row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(9).value = t.weighOutTime || '';
-            row.getCell(9).numFmt = 'h:mm:ss';
-            row.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-            if (t.factoryWeight != null && t.factoryWeight > 0) {
-                const factoryKg = Math.round(Number(t.factoryWeight) * 1000);
-                row.getCell(10).value = factoryKg;
-                row.getCell(10).numFmt = kgFmt;
-                row.getCell(10).alignment = { vertical: 'middle' };
-                row.getCell(11).value = {
-                    formula: `G${rNum}-J${rNum}`,
-                    result: netKg - factoryKg
-                };
-                row.getCell(11).numFmt = kgFmt;
-                row.getCell(11).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            }
-            row.getCell(12).value = t.sourceOrRemark || '';
-            row.getCell(12).alignment = { vertical: 'middle' };
-            row.getCell(13).value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
-            row.getCell(13).alignment = { vertical: 'middle' };
-            row.getCell(14).value = t.carrierName || '';
-            row.getCell(14).alignment = { vertical: 'middle' };
-            row.getCell(15).value = t.cargoType || '';
-            row.getCell(15).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 15; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'mm-dd-yy';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'factoryWeight':
+                        if (hasFactory) {
+                            cell.value = factoryKg;
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { vertical: 'middle' };
+                        }
+                        break;
+                    case 'weightDiff':
+                        if (hasFactory) {
+                            cell.value = (netCol && facCol)
+                                ? { formula: `${netCol}${rNum}-${facCol}${rNum}`, result: netKg - factoryKg }
+                                : (netKg - factoryKg);
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        }
+                        break;
+                    case 'sourceOrRemark':
+                        cell.value = t.sourceOrRemark || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'rawNote':
+                        cell.value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'carrierName':
+                        cell.value = t.carrierName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
         });
 
-        const lastDataRow = Math.max(7, tickets.length + 6);
         const totalRowNum = tickets.length + 7;
         const totalRow = sheet.getRow(totalRowNum);
         totalRow.height = 20;
@@ -5437,40 +5653,55 @@ export const WarehouseInventoryService = {
         const totalNetKg = tickets.reduce((s, t) => s + Math.round((Number(t.netWeight) || 0) * 1000), 0);
         const totalFactoryKg = tickets.reduce((s, t) => s + (t.factoryWeight != null && t.factoryWeight > 0 ? Math.round(Number(t.factoryWeight) * 1000) : 0), 0);
 
-        sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
-        totalRow.getCell(1).value = 'Tổng cộng (Total)';
-        totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G7:G${lastDataRow})`, result: totalNetKg };
-        totalRow.getCell(10).value = { formula: `SUBTOTAL(9,J7:J${lastDataRow})`, result: totalFactoryKg };
+        const sumKeys = new Set(['netWeight', 'factoryWeight']);
+        const firstSumIdx = activeCols.findIndex(c => sumKeys.has(c.key)) + 1;
+        if (firstSumIdx > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(firstSumIdx - 1)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'Tổng cộng (Total)';
+        } else if (firstSumIdx === 0) {
+            totalRow.getCell(1).value = 'Tổng cộng (Total)';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => !sumKeys.has(c.key)) + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'Tổng cộng (Total)';
+        }
 
-        for (let c = 1; c <= 13; c++) {
-            const cell = totalRow.getCell(c);
+        if (layout.colIndices.netWeight && netCol) {
+            totalRow.getCell(layout.colIndices.netWeight).value = {
+                formula: `SUBTOTAL(9,${netCol}7:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
+        if (layout.colIndices.factoryWeight && facCol) {
+            totalRow.getCell(layout.colIndices.factoryWeight).value = {
+                formula: `SUBTOTAL(9,${facCol}7:${facCol}${lastDataRow})`,
+                result: totalFactoryKg
+            };
+        }
+
+        activeCols.forEach((col, i) => {
+            const cell = totalRow.getCell(i + 1);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
-            cell.fill = greenHeaderFill;
-            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.border = thinBorder;
-            if (c === 7 || c === 10 || c === 11) {
+            if (col.key !== 'carrierName') {
+                cell.fill = greenHeaderFill;
+                cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            }
+            if (col.key === 'netWeight' || col.key === 'factoryWeight' || col.key === 'weightDiff') {
                 cell.numFmt = kgFmt;
             }
-        }
-        totalRow.getCell(14).font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
-        totalRow.getCell(14).border = thinBorder;
-        totalRow.getCell(15).font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
-        totalRow.getCell(15).fill = greenHeaderFill;
-        totalRow.getCell(15).border = thinBorder;
+        });
 
-        sheet.columns = [
-            { width: 7.4 }, { width: 17.1 }, { width: 17.6 }, { width: 15.1 }, { width: 18.2 },
-            { width: 18.3 }, { width: 17.4 }, { width: 14.1 }, { width: 12.8 }, { width: 17.9 },
-            { width: 13.9 }, { width: 21 }, { width: 50.6 }, { width: 12 }, { width: 22 }
-        ];
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
+        return layout;
     },
 
     populateExportWorksheet(
         sheet: any,
         warehouseId: WarehouseId,
         customerName: string,
-        tickets: WarehouseInventoryTicket[]
-    ) {
+        tickets: WarehouseInventoryTicket[],
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -5484,14 +5715,23 @@ export const WarehouseInventoryService = {
             fgColor: { theme: 9, tint: 0.5999938962981048 },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_4', 'export')
+        );
+        const colCount = activeCols.length;
+        const lastDataRow = Math.max(8, tickets.length + 7);
+        const layout = buildColumnLayout(activeCols, 8, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const lastColLetter = colIndexToLetter(Math.max(1, colCount));
 
-        sheet.mergeCells('A1:O1');
+        sheet.mergeCells(`A1:${lastColLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 20;
 
-        sheet.mergeCells('A2:O2');
+        sheet.mergeCells(`A2:${lastColLetter}2`);
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -5515,9 +5755,10 @@ export const WarehouseInventoryService = {
         sheet.getCell('C4').value = 'VIÊN GỖ NÉN';
         sheet.getCell('C4').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C4').alignment = { vertical: 'middle' };
-        sheet.getCell('L4').value = 'ĐVT : kg';
-        sheet.getCell('L4').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-        sheet.getCell('L4').alignment = { vertical: 'middle', wrapText: true };
+        const unitCellCol = colIndexToLetter(Math.min(12, Math.max(4, colCount)));
+        sheet.getCell(`${unitCellCol}4`).value = 'ĐVT : kg';
+        sheet.getCell(`${unitCellCol}4`).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell(`${unitCellCol}4`).alignment = { vertical: 'middle', wrapText: true };
 
         sheet.getRow(5).height = 20;
         sheet.getCell('A5').value = 'Khách hàng ( Customer):';
@@ -5527,35 +5768,19 @@ export const WarehouseInventoryService = {
         sheet.getCell('C5').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C5').alignment = { vertical: 'middle' };
 
-        const lastDataRow = Math.max(8, tickets.length + 7);
         const totalNetKg = tickets.reduce((s, t) => s + Math.round((Number(t.netWeight) || 0) * 1000), 0);
         sheet.getRow(6).height = 20;
-        sheet.getCell('G6').value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
-        sheet.getCell('G6').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-        sheet.getCell('G6').alignment = { vertical: 'middle' };
-        sheet.getCell('G6').numFmt = kgFmt;
+        if (netCol) {
+            sheet.getCell(`${netCol}6`).value = { formula: `SUBTOTAL(9,${netCol}8:${netCol}${lastDataRow})`, result: totalNetKg };
+            sheet.getCell(`${netCol}6`).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+            sheet.getCell(`${netCol}6`).alignment = { vertical: 'middle' };
+            sheet.getCell(`${netCol}6`).numFmt = kgFmt;
+        }
 
-        const headers = [
-            'STT (No)',
-            'Ngày xuất\n(Date)',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Nhập/Xuất (In/Out)',
-            'Kho (Warehouse)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Salan',
-            'Tàu',
-            'Ghi chú',
-            'Loại hàng'
-        ];
         const hRow = sheet.getRow(7);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = exportHeaderFill;
@@ -5576,72 +5801,121 @@ export const WarehouseInventoryService = {
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'mm-dd-yy';
-            row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(3).value = t.soPhieu;
-            row.getCell(3).alignment = { vertical: 'middle' };
-            row.getCell(4).value = t.vehiclePlate;
-            row.getCell(4).alignment = { vertical: 'middle' };
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-            row.getCell(5).alignment = { vertical: 'middle' };
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-            row.getCell(6).alignment = { vertical: 'middle' };
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-            row.getCell(7).alignment = { vertical: 'middle' };
-            row.getCell(8).value = 'Xuất';
-            row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(9).value = t.sourceOrRemark || warehouseId;
-            row.getCell(9).alignment = { vertical: 'middle' };
-            row.getCell(10).value = t.weighInTime || '';
-            row.getCell(10).numFmt = 'h:mm:ss';
-            row.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(11).value = t.weighOutTime || '';
-            row.getCell(11).numFmt = 'h:mm:ss';
-            row.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(12).value = t.bargeInfo || '';
-            row.getCell(12).alignment = { vertical: 'middle' };
-            row.getCell(13).value = t.vesselName || '';
-            row.getCell(13).alignment = { vertical: 'middle' };
-            row.getCell(14).value = t.rawNote || '';
-            row.getCell(14).alignment = { vertical: 'middle' };
-            row.getCell(15).value = t.cargoType || '';
-            row.getCell(15).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 15; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'mm-dd-yy';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'flowDirection':
+                        cell.value = 'Xuất';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'warehouse':
+                        cell.value = t.sourceOrRemark || warehouseId;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'bargeInfo':
+                        cell.value = t.bargeInfo || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vesselName':
+                        cell.value = t.vesselName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'rawNote':
+                        cell.value = t.rawNote || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
         });
 
         const totalRowNum = tickets.length + 8;
         const totalRow = sheet.getRow(totalRowNum);
         totalRow.height = 20;
-        sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
-        totalRow.getCell(1).value = 'TỔNG CỘNG';
-        totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
-        for (let c = 1; c <= 15; c++) {
+        const netIdx = layout.colIndices.netWeight || 0;
+        const mergeEnd = netIdx > 1 ? netIdx - 1 : 0;
+        if (mergeEnd > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(mergeEnd)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else if (netIdx !== 1) {
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => c.key !== 'netWeight') + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'TỔNG CỘNG';
+        }
+        if (netIdx > 0 && netCol) {
+            totalRow.getCell(netIdx).value = {
+                formula: `SUBTOTAL(9,${netCol}8:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
+        activeCols.forEach((col, i) => {
+            const c = i + 1;
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = exportHeaderFill;
-            cell.alignment = { horizontal: c <= 6 ? 'center' : undefined, vertical: 'middle' };
+            cell.alignment = { horizontal: mergeEnd > 0 && c <= mergeEnd ? 'center' : undefined, vertical: 'middle' };
             cell.border = thinBorder;
-            if (c === 7) cell.numFmt = kgFmt;
-        }
+            if (col.key === 'netWeight') cell.numFmt = kgFmt;
+        });
 
-        sheet.columns = [
-            { width: 8 }, { width: 17.1 }, { width: 15.1 }, { width: 12.8 }, { width: 16.3 },
-            { width: 15.8 }, { width: 18 }, { width: 15.1 }, { width: 17.4 }, { width: 17.3 },
-            { width: 15.2 }, { width: 41.1 }, { width: 19.7 }, { width: 46.4 }, { width: 22 }
-        ];
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
+        return layout;
     },
 
-    populateDirectWorksheet(sheet: any, tickets: WarehouseInventoryTicket[], customerName?: string) {
+    populateDirectWorksheet(
+        sheet: any,
+        tickets: WarehouseInventoryTicket[],
+        customerName?: string,
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -5655,14 +5929,24 @@ export const WarehouseInventoryService = {
             fgColor: { theme: 0, tint: -0.1499984740745262 },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_4', 'direct')
+        );
+        const colCount = activeCols.length;
+        const lastDataRow = Math.max(8, tickets.length + 7);
+        const layout = buildColumnLayout(activeCols, 8, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const facCol = layout.colLetters.factoryWeight;
+        const lastColLetter = colIndexToLetter(Math.max(1, colCount));
 
-        sheet.mergeCells('A1:O1');
+        sheet.mergeCells(`A1:${lastColLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XE ĐI THẲNG';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 20;
 
-        sheet.mergeCells('A2:O2');
+        sheet.mergeCells(`A2:${lastColLetter}2`);
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -5684,27 +5968,10 @@ export const WarehouseInventoryService = {
         sheet.getCell('C5').font = { name: 'Cambria', family: 1, size: 12 };
         sheet.getCell('C5').alignment = { horizontal: 'left', vertical: 'middle' };
 
-        const headers = [
-            'STT (No)',
-            'Ngày nhập\nDate',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Cân Nhà Máy',
-            'Chênh lệch',
-            'Ghi chú',
-            'Nơi nhận',
-            'Tàu',
-            'Loại hàng'
-        ];
         const hRow = sheet.getRow(7);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' }, bgColor: { indexed: 64 } };
@@ -5724,88 +5991,136 @@ export const WarehouseInventoryService = {
             const grossKg = Math.round((Number(t.grossWeight) || 0) * 1000);
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
+            const hasFactory = t.factoryWeight != null && t.factoryWeight > 0;
+            const factoryKg = hasFactory ? Math.round(Number(t.factoryWeight) * 1000) : 0;
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'mm-dd-yy';
-            row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(3).value = t.soPhieu;
-            row.getCell(3).alignment = { vertical: 'middle' };
-            row.getCell(4).value = t.vehiclePlate;
-            row.getCell(4).alignment = { vertical: 'middle' };
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-            row.getCell(5).alignment = { vertical: 'middle' };
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-            row.getCell(6).alignment = { vertical: 'middle' };
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-            row.getCell(7).alignment = { vertical: 'middle' };
-            row.getCell(8).value = t.weighInTime || '';
-            row.getCell(8).numFmt = 'h:mm:ss';
-            row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(9).value = t.weighOutTime || '';
-            row.getCell(9).numFmt = 'h:mm:ss';
-            row.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-            if (t.factoryWeight != null && t.factoryWeight > 0) {
-                const factoryKg = Math.round(Number(t.factoryWeight) * 1000);
-                row.getCell(10).value = factoryKg;
-                row.getCell(10).numFmt = kgFmt;
-                row.getCell(10).alignment = { vertical: 'middle' };
-                row.getCell(11).value = {
-                    formula: `G${rNum}-J${rNum}`,
-                    result: netKg - factoryKg
-                };
-                row.getCell(11).numFmt = kgFmt;
-                row.getCell(11).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            }
-            row.getCell(12).value = t.bargeInfo || '';
-            row.getCell(12).alignment = { vertical: 'middle' };
-            row.getCell(13).value = t.sourceOrRemark || '';
-            row.getCell(13).alignment = { vertical: 'middle' };
-            row.getCell(14).value = t.vesselName || '';
-            row.getCell(14).alignment = { vertical: 'middle' };
-            row.getCell(15).value = t.cargoType || '';
-            row.getCell(15).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 15; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12 };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'mm-dd-yy';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'factoryWeight':
+                        if (hasFactory) {
+                            cell.value = factoryKg;
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { vertical: 'middle' };
+                        }
+                        break;
+                    case 'weightDiff':
+                        if (hasFactory) {
+                            cell.value = (netCol && facCol)
+                                ? { formula: `${netCol}${rNum}-${facCol}${rNum}`, result: netKg - factoryKg }
+                                : (netKg - factoryKg);
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        }
+                        break;
+                    case 'bargeInfo':
+                        cell.value = t.bargeInfo || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'sourceOrRemark':
+                        cell.value = t.sourceOrRemark || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vesselName':
+                        cell.value = t.vesselName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12 };
+                cell.border = thinBorder;
+            });
         });
 
-        const lastDataRow = Math.max(8, tickets.length + 7);
         const totalRowNum = tickets.length + 8;
         const totalRow = sheet.getRow(totalRowNum);
         totalRow.height = 20;
         const totalNetKg = tickets.reduce((s, t) => s + Math.round((Number(t.netWeight) || 0) * 1000), 0);
-        sheet.mergeCells(`A${totalRowNum}:D${totalRowNum}`);
-        totalRow.getCell(1).value = 'TỔNG CỘNG';
-        totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
-        for (let c = 1; c <= 15; c++) {
+        const netIdx = layout.colIndices.netWeight || 0;
+        const mergeEnd = netIdx > 1 ? Math.min(4, netIdx - 1) : 0;
+        if (mergeEnd > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(mergeEnd)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else if (netIdx !== 1) {
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => c.key !== 'netWeight') + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'TỔNG CỘNG';
+        }
+        if (netIdx > 0 && netCol) {
+            totalRow.getCell(netIdx).value = {
+                formula: `SUBTOTAL(9,${netCol}8:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
+        activeCols.forEach((col, i) => {
+            const c = i + 1;
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true };
             cell.fill = totalGrayFill;
-            cell.alignment = { horizontal: c <= 4 ? 'center' : undefined, vertical: 'middle' };
+            cell.alignment = { horizontal: mergeEnd > 0 && c <= mergeEnd ? 'center' : undefined, vertical: 'middle' };
             cell.border = thinBorder;
-            if (c === 5 || c === 6 || c === 7 || c === 10) cell.numFmt = kgFmt;
-        }
+            if (col.key === 'grossWeight' || col.key === 'tareWeight' || col.key === 'netWeight' || col.key === 'factoryWeight') {
+                cell.numFmt = kgFmt;
+            }
+        });
 
-        sheet.columns = [
-            { width: 10.7 }, { width: 13.3 }, { width: 19.8 }, { width: 20.3 }, { width: 16.3 },
-            { width: 16 }, { width: 16.4 }, { width: 19.8 }, { width: 17.1 }, { width: 20.6 },
-            { width: 14.7 }, { width: 40 }, { width: 21.9 }, { width: 18.6 }, { width: 22 }
-        ];
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
+        return layout;
     },
 
     populatePortDustWorksheet(
         sheet: any,
         tickets: WarehouseInventoryTicket[],
         customerName?: string,
-        warehouseId?: string
-    ) {
+        warehouseId?: string,
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -5825,13 +6140,23 @@ export const WarehouseInventoryService = {
             fgColor: { theme: 9, tint: 0.5999938962981048 },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_4', 'portDust')
+        );
+        const colCount = activeCols.length;
+        const sortedTickets = [...tickets].sort(compareTicketsOrder);
+        const lastDataRow = Math.max(8, sortedTickets.length + 7);
+        const layout = buildColumnLayout(activeCols, 8, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const lastColLetter = colIndexToLetter(Math.max(1, colCount));
 
-        sheet.mergeCells('A1:N1');
+        sheet.mergeCells(`A1:${lastColLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', wrapText: true };
 
-        sheet.mergeCells('A2:N2');
+        sheet.mergeCells(`A2:${lastColLetter}2`);
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', wrapText: true };
@@ -5852,9 +6177,10 @@ export const WarehouseInventoryService = {
         sheet.getCell('C4').value = 'VIÊN GỖ NÉN';
         sheet.getCell('C4').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C4').alignment = { vertical: 'middle' };
-        sheet.getCell('L4').value = 'ĐVT : kg';
-        sheet.getCell('L4').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-        sheet.getCell('L4').alignment = { vertical: 'middle', wrapText: true };
+        const unitCellCol = colIndexToLetter(Math.min(12, Math.max(4, colCount)));
+        sheet.getCell(`${unitCellCol}4`).value = 'ĐVT : kg';
+        sheet.getCell(`${unitCellCol}4`).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell(`${unitCellCol}4`).alignment = { vertical: 'middle', wrapText: true };
 
         sheet.getCell('A5').value = 'Khách hàng ( Customer):';
         sheet.getCell('A5').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
@@ -5865,35 +6191,16 @@ export const WarehouseInventoryService = {
 
         // Row 6: blank separator row
 
-        const headers = [
-            'STT (No)',
-            'Ngày xuất\n(Date)',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Nhập/Xuất (In/Out)',
-            'Kho (Warehouse)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Salan',
-            'Ghi chú',
-            'Loại hàng'
-        ];
-
         const hRow = sheet.getRow(7);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = headerFill;
             cell.border = thinBorder;
         });
         hRow.height = 52.2;
-
-        const sortedTickets = [...tickets].sort(compareTicketsOrder);
 
         sortedTickets.forEach((t, idx) => {
             const rNum = idx + 8;
@@ -5907,95 +6214,112 @@ export const WarehouseInventoryService = {
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { vertical: 'middle', wrapText: true };
-
-            row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'mm-dd-yy';
-
-            row.getCell(3).value = t.soPhieu || '';
-            row.getCell(4).value = t.vehiclePlate || '';
-
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-
-            row.getCell(8).value = 'xuất';
-            row.getCell(8).alignment = { vertical: 'middle' };
-
-            row.getCell(9).value = 'CẦU CẢNG';
-
-            row.getCell(10).value = t.weighInTime || '';
-            row.getCell(10).numFmt = 'h:mm:ss';
-
-            row.getCell(11).value = t.weighOutTime || '';
-            row.getCell(11).numFmt = 'h:mm:ss';
-
-            row.getCell(12).value = t.bargeInfo || t.sourceOrRemark || 'BỤI CẢNG';
-
-            row.getCell(13).value = t.rawNote || 'HÀNG BỤI';
-            row.getCell(13).alignment = { vertical: 'middle' };
-
-            row.getCell(14).value = t.cargoType || 'Bụi cầu cảng';
-            row.getCell(14).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 14; c++) {
-                const cell = row.getCell(c);
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { vertical: 'middle', wrapText: true };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'mm-dd-yy';
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu || '';
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate || '';
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        break;
+                    case 'flowDirection':
+                        cell.value = 'xuất';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'warehouse':
+                        cell.value = 'CẦU CẢNG';
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        break;
+                    case 'bargeInfo':
+                        cell.value = t.bargeInfo || t.sourceOrRemark || 'BỤI CẢNG';
+                        break;
+                    case 'rawNote':
+                        cell.value = t.rawNote || 'HÀNG BỤI';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || 'Bụi cầu cảng';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
                 cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
                 cell.border = thinBorder;
-            }
+            });
         });
 
-        const lastDataRow = Math.max(8, sortedTickets.length + 7);
         const totalRowNum = sortedTickets.length + 8;
         const totalNetKg = sortedTickets.reduce((s, t) => s + Math.round((Number(t.netWeight) || 0) * 1000), 0);
         const totalRow = sheet.getRow(totalRowNum);
-        sheet.mergeCells(`A${totalRowNum}:D${totalRowNum}`);
-        totalRow.getCell(1).value = 'TỔNG';
-        totalRow.getCell(7).value = { formula: `SUM(G8:G${lastDataRow})`, result: totalNetKg };
+        const netIdx = layout.colIndices.netWeight || 0;
+        const mergeEnd = netIdx > 1 ? Math.min(4, netIdx - 1) : 0;
+        if (mergeEnd > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(mergeEnd)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'TỔNG';
+        } else if (netIdx !== 1) {
+            totalRow.getCell(1).value = 'TỔNG';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => c.key !== 'netWeight') + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'TỔNG';
+        }
+        if (netIdx > 0 && netCol) {
+            totalRow.getCell(netIdx).value = {
+                formula: `SUM(${netCol}8:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
 
-        for (let c = 1; c <= 14; c++) {
+        activeCols.forEach((col, i) => {
+            const c = i + 1;
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = totalFill;
             cell.border = thinBorder;
-            if (c <= 4) {
+            if (mergeEnd > 0 && c <= mergeEnd) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
-            if (c === 5 || c === 6 || c === 7) {
+            if (col.key === 'grossWeight' || col.key === 'tareWeight' || col.key === 'netWeight') {
                 cell.numFmt = kgFmt;
             }
-        }
+        });
 
-        sheet.columns = [
-            { width: 8 },
-            { width: 14.44 },
-            { width: 15.11 },
-            { width: 12.78 },
-            { width: 16.33 },
-            { width: 15.78 },
-            { width: 18 },
-            { width: 15.11 },
-            { width: 17.44 },
-            { width: 17.33 },
-            { width: 15.22 },
-            { width: 32.66 },
-            { width: 15.78 },
-            { width: 22 }
-        ];
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
 
         sheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 7, zoomScale: 70 }];
-        sheet.autoFilter = `A7:N${lastDataRow}`;
+        sheet.autoFilter = `A7:${lastColLetter}${lastDataRow}`;
         sheet.pageSetup = {
             paperSize: 9,
             orientation: 'portrait',
             margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 }
         };
+        return layout;
     },
 
     populateSingleFinalWorksheet(
@@ -6007,7 +6331,13 @@ export const WarehouseInventoryService = {
         directSheetName: string,
         openingStock: number,
         rows: WarehouseFinalRow[],
-        initialDate?: string
+        initialDate?: string,
+        columnConfig?: ReportColumnItem[],
+        sourceLayouts?: {
+            importLayout?: SheetColumnLayout;
+            exportLayout?: SheetColumnLayout;
+            directLayout?: SheetColumnLayout;
+        }
     ) {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
@@ -6023,9 +6353,27 @@ export const WarehouseInventoryService = {
             bgColor: { indexed: 64 }
         };
 
-        const includeDirectCol = !isEastwoodCustomer(customerName);
-        const lastColIdx = includeDirectCol ? 6 : 5;
-        const lastColLetter = includeDirectCol ? 'F' : 'E';
+        const defaultCustomerKey: ReportCustomerKey = isEastwoodCustomer(customerName) ? 'KHO_4' : 'KHO_4_BK';
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta(defaultCustomerKey, 'final')
+        );
+        const lastColIdx = activeCols.length;
+        const lastColLetter = colIndexToLetter(Math.max(1, lastColIdx));
+        const layout = buildColumnLayout(activeCols, 8, Math.max(8, rows.length + 7));
+
+        const lDate = layout.colLetters.reportDate;
+        const lImp = layout.colLetters.importWeight;
+        const lExp = layout.colLetters.exportWeight;
+        const lStock = layout.colLetters.closingStock;
+        const lDir = layout.colLetters.directWeight;
+
+        const impDateCol = sourceLayouts?.importLayout ? sourceLayouts.importLayout.colLetters.reportDate : 'B';
+        const impNetCol = sourceLayouts?.importLayout ? sourceLayouts.importLayout.colLetters.netWeight : 'G';
+        const expDateCol = sourceLayouts?.exportLayout ? sourceLayouts.exportLayout.colLetters.reportDate : 'B';
+        const expNetCol = sourceLayouts?.exportLayout ? sourceLayouts.exportLayout.colLetters.netWeight : 'G';
+        const dirDateCol = sourceLayouts?.directLayout ? sourceLayouts.directLayout.colLetters.reportDate : 'B';
+        const dirNetCol = sourceLayouts?.directLayout ? sourceLayouts.directLayout.colLetters.netWeight : 'G';
 
         sheet.mergeCells(`A1:${lastColLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO NHẬP- XUẤT KHO';
@@ -6063,26 +6411,10 @@ export const WarehouseInventoryService = {
         sheet.getCell('B5').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
         sheet.getCell('B5').alignment = { vertical: 'middle' };
 
-        const headers = includeDirectCol
-            ? [
-                'Ngày\nDate',
-                'Trọng lượng nhập \nImported weight',
-                'Trọng lượng xuất \nExported weight',
-                'Tồn cuối \nStock',
-                'Xá thẳng',
-                'Ghi chú\nRemarks '
-            ]
-            : [
-                'Ngày\nDate',
-                'Trọng lượng nhập \nImported weight',
-                'Trọng lượng xuất \nExported weight',
-                'Tồn cuối \nStock',
-                'Ghi chú\nRemarks '
-            ];
         const hRow = sheet.getRow(7);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = greenHeaderFill;
@@ -6097,24 +6429,29 @@ export const WarehouseInventoryService = {
             const initRow = sheet.getRow(8);
             initRow.height = 22.2;
             const openKg = Math.round(openingStock * 1000);
-            if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) {
-                const dtParts = initialDate.split('-').map(Number);
-                initRow.getCell(1).value = new Date(Date.UTC(dtParts[0]!, (dtParts[1] || 1) - 1, dtParts[2] || 1));
-                initRow.getCell(1).numFmt = 'dd/mm/yyyy ';
-            } else {
-                initRow.getCell(1).value = 'Tồn đầu';
-            }
-            initRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            initRow.getCell(2).value = openKg;
-            initRow.getCell(2).numFmt = kgFmt;
-            initRow.getCell(2).alignment = { vertical: 'middle' };
-            initRow.getCell(4).value = openKg;
-            initRow.getCell(4).numFmt = '#,##0';
-            initRow.getCell(4).alignment = { vertical: 'middle', wrapText: true };
-            for (let c = 1; c <= lastColIdx; c++) {
-                initRow.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                initRow.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = initRow.getCell(i + 1);
+                if (col.key === 'reportDate') {
+                    if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) {
+                        const dtParts = initialDate.split('-').map(Number);
+                        cell.value = new Date(Date.UTC(dtParts[0]!, (dtParts[1] || 1) - 1, dtParts[2] || 1));
+                        cell.numFmt = 'dd/mm/yyyy ';
+                    } else {
+                        cell.value = 'Tồn đầu';
+                    }
+                    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                } else if (col.key === 'importWeight') {
+                    cell.value = openKg;
+                    cell.numFmt = kgFmt;
+                    cell.alignment = { vertical: 'middle' };
+                } else if (col.key === 'closingStock') {
+                    cell.value = openKg;
+                    cell.numFmt = '#,##0';
+                    cell.alignment = { vertical: 'middle', wrapText: true };
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
             dataStartRow = 9;
         }
 
@@ -6133,54 +6470,72 @@ export const WarehouseInventoryService = {
             const remKg = Math.round(r.remainingStockTons * 1000);
             const dirKg = Math.round(r.directTons * 1000);
 
-            row.getCell(1).value = excelDate;
-            row.getCell(1).numFmt = 'dd/mm/yyyy ';
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-
-            if (isEmbeddedOpeningRow && r.importTons === 0) {
-                row.getCell(2).value = impKg;
-            } else {
-                row.getCell(2).value = {
-                    formula: `SUMIFS('${importSheetName}'!$G$6:$G$50000,'${importSheetName}'!$B$6:$B$50000,A${rNum})`,
-                    result: impKg
-                };
-            }
-            row.getCell(2).numFmt = kgFmt;
-            row.getCell(2).alignment = { vertical: 'middle' };
-
-            row.getCell(3).value = {
-                formula: `SUMIFS('${exportSheetName}'!$G$8:$G$50000,'${exportSheetName}'!$B$8:$B$50000,A${rNum})`,
-                result: expKg
-            };
-            row.getCell(3).numFmt = kgFmt;
-            row.getCell(3).alignment = { vertical: 'middle' };
-
-            row.getCell(4).value = {
-                formula: rNum === 8 ? `B8-C8` : `D${rNum - 1}+B${rNum}-C${rNum}`,
-                result: remKg
-            };
-            row.getCell(4).numFmt = '#,##0';
-            row.getCell(4).alignment = { vertical: 'middle', wrapText: true };
-
-            if (includeDirectCol) {
-                row.getCell(5).value = {
-                    formula: `SUMIF('${directSheetName}'!B:B,A${rNum},'${directSheetName}'!G:G)`,
-                    result: dirKg
-                };
-                row.getCell(5).numFmt = '#,##0';
-                row.getCell(5).alignment = { vertical: 'middle', wrapText: true };
-
-                row.getCell(6).value = r.remark || '';
-                row.getCell(6).alignment = { vertical: 'middle', wrapText: true };
-            } else {
-                row.getCell(5).value = r.remark || '';
-                row.getCell(5).alignment = { vertical: 'middle', wrapText: true };
-            }
-
-            for (let c = 1; c <= lastColIdx; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'dd/mm/yyyy ';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        break;
+                    case 'importWeight':
+                        if (isEmbeddedOpeningRow && r.importTons === 0) {
+                            cell.value = impKg;
+                        } else if (lDate && impDateCol && impNetCol) {
+                            cell.value = {
+                                formula: `SUMIFS('${importSheetName}'!$${impNetCol}$6:$${impNetCol}$50000,'${importSheetName}'!$${impDateCol}$6:$${impDateCol}$50000,${lDate}${rNum})`,
+                                result: impKg
+                            };
+                        } else {
+                            cell.value = impKg;
+                        }
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'exportWeight':
+                        if (lDate && expDateCol && expNetCol) {
+                            cell.value = {
+                                formula: `SUMIFS('${exportSheetName}'!$${expNetCol}$8:$${expNetCol}$50000,'${exportSheetName}'!$${expDateCol}$8:$${expDateCol}$50000,${lDate}${rNum})`,
+                                result: expKg
+                            };
+                        } else {
+                            cell.value = expKg;
+                        }
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'closingStock':
+                        if (lImp && lExp && lStock) {
+                            cell.value = {
+                                formula: rNum === 8 ? `${lImp}8-${lExp}8` : `${lStock}${rNum - 1}+${lImp}${rNum}-${lExp}${rNum}`,
+                                result: remKg
+                            };
+                        } else {
+                            cell.value = remKg;
+                        }
+                        cell.numFmt = '#,##0';
+                        cell.alignment = { vertical: 'middle', wrapText: true };
+                        break;
+                    case 'directWeight':
+                        if (lDate && dirDateCol && dirNetCol) {
+                            cell.value = {
+                                formula: `SUMIF('${directSheetName}'!${dirDateCol}:${dirDateCol},${lDate}${rNum},'${directSheetName}'!${dirNetCol}:${dirNetCol})`,
+                                result: dirKg
+                            };
+                        } else {
+                            cell.value = dirKg;
+                        }
+                        cell.numFmt = '#,##0';
+                        cell.alignment = { vertical: 'middle', wrapText: true };
+                        break;
+                    case 'remark':
+                        cell.value = r.remark || '';
+                        cell.alignment = { vertical: 'middle', wrapText: true };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
         });
 
         const totalRowNum = rows.length + dataStartRow;
@@ -6193,32 +6548,39 @@ export const WarehouseInventoryService = {
         const totalDirKg = Math.round(rows.reduce((s, x) => s + x.directTons, 0) * 1000);
         const closingKg = Math.round((rows.length > 0 ? rows[rows.length - 1]!.remainingStockTons : openingStock) * 1000);
 
-        totalRow.getCell(1).value = 'Tổng cộng (Total)';
-        totalRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        totalRow.getCell(2).value = { formula: `SUM(B8:B${lastDataRow})`, result: totalImpKg };
-        totalRow.getCell(2).alignment = { vertical: 'middle' };
-        totalRow.getCell(2).numFmt = kgFmt;
-        totalRow.getCell(3).value = { formula: `SUM(C8:C${lastDataRow})`, result: totalExpKg };
-        totalRow.getCell(3).alignment = { vertical: 'middle' };
-        totalRow.getCell(3).numFmt = kgFmt;
-        totalRow.getCell(4).value = { formula: `D${lastDataRow}`, result: closingKg };
-        totalRow.getCell(4).alignment = { vertical: 'middle', wrapText: true };
-        totalRow.getCell(4).numFmt = '#,##0';
-        if (includeDirectCol) {
-            totalRow.getCell(5).value = { formula: `SUM(E8:E${lastDataRow})`, result: totalDirKg };
-            totalRow.getCell(5).alignment = { vertical: 'middle', wrapText: true };
-            totalRow.getCell(5).numFmt = '#,##0';
-        }
-
-        for (let c = 1; c <= lastColIdx; c++) {
-            const cell = totalRow.getCell(c);
+        activeCols.forEach((col, i) => {
+            const cell = totalRow.getCell(i + 1);
+            switch (col.key) {
+                case 'reportDate':
+                    cell.value = 'Tổng cộng (Total)';
+                    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                    break;
+                case 'importWeight':
+                    cell.value = lImp ? { formula: `SUM(${lImp}8:${lImp}${lastDataRow})`, result: totalImpKg } : totalImpKg;
+                    cell.alignment = { vertical: 'middle' };
+                    cell.numFmt = kgFmt;
+                    break;
+                case 'exportWeight':
+                    cell.value = lExp ? { formula: `SUM(${lExp}8:${lExp}${lastDataRow})`, result: totalExpKg } : totalExpKg;
+                    cell.alignment = { vertical: 'middle' };
+                    cell.numFmt = kgFmt;
+                    break;
+                case 'closingStock':
+                    cell.value = lStock ? { formula: `${lStock}${lastDataRow}`, result: closingKg } : closingKg;
+                    cell.alignment = { vertical: 'middle', wrapText: true };
+                    cell.numFmt = '#,##0';
+                    break;
+                case 'directWeight':
+                    cell.value = lDir ? { formula: `SUM(${lDir}8:${lDir}${lastDataRow})`, result: totalDirKg } : totalDirKg;
+                    cell.alignment = { vertical: 'middle', wrapText: true };
+                    cell.numFmt = '#,##0';
+                    break;
+            }
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.border = thinBorder;
-        }
+        });
 
-        sheet.columns = includeDirectCol
-            ? [{ width: 24.4 }, { width: 21.8 }, { width: 22.8 }, { width: 24.7 }, { width: 24.7 }, { width: 27.9 }]
-            : [{ width: 24.4 }, { width: 21.8 }, { width: 22.8 }, { width: 24.7 }, { width: 27.9 }];
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
     },
 
     populateCombined123FinalWorksheet(
@@ -6231,7 +6593,12 @@ export const WarehouseInventoryService = {
             startCol: number;
             openingStock: number;
             rows: WarehouseFinalRow[];
-        }>
+        }>,
+        columnConfig?: ReportColumnItem[],
+        sourceLayouts?: {
+            importLayout?: SheetColumnLayout;
+            exportLayout?: SheetColumnLayout;
+        }
     ) {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
@@ -6242,16 +6609,17 @@ export const WarehouseInventoryService = {
         const kgFmt = '_(* #,##0_);_(* (#,##0);_(* "-"??_);_(@_)';
         const numFmt = '#,##0';
 
-        const colLetter = (colIdx: number): string => {
-            let s = '';
-            let n = colIdx;
-            while (n > 0) {
-                const m = (n - 1) % 26;
-                s = String.fromCharCode(65 + m) + s;
-                n = Math.floor((n - m) / 26);
-            }
-            return s;
-        };
+        const defaultCols = getDefaultReportColumnsMeta('KHO_123', 'final');
+        const activeCols = resolveActiveColumns(columnConfig, defaultCols);
+        const blockColCount = activeCols.length;
+        const isDefaultBlockLayout =
+            blockColCount === 5 &&
+            activeCols.every((c, i) => c.key === defaultCols[i]?.key);
+
+        const impDateCol = sourceLayouts?.importLayout ? sourceLayouts.importLayout.colLetters.reportDate : 'B';
+        const impNetCol = sourceLayouts?.importLayout ? sourceLayouts.importLayout.colLetters.netWeight : 'G';
+        const expDateCol = sourceLayouts?.exportLayout ? sourceLayouts.exportLayout.colLetters.reportDate : 'B';
+        const expNetCol = sourceLayouts?.exportLayout ? sourceLayouts.exportLayout.colLetters.netWeight : 'G';
 
         const headerFills: Record<WarehouseId, any> = {
             'KHO 1': { type: 'pattern', pattern: 'solid', fgColor: { theme: 4, tint: 0.5999938962981048 }, bgColor: { indexed: 64 } }, // #b4c6e7
@@ -6268,77 +6636,93 @@ export const WarehouseInventoryService = {
         sheet.getRow(7).height = 15;
         sheet.getRow(9).height = 27.6;
 
-        for (const b of blocks) {
-            const cDate = b.startCol;
-            const cImp = b.startCol + 1;
-            const cExp = b.startCol + 2;
-            const cStock = b.startCol + 3;
-            const cRem = b.startCol + 4;
+        blocks.forEach((b, blockIdx) => {
+            const startCol = isDefaultBlockLayout ? b.startCol : (1 + blockIdx * (blockColCount + 1));
+            const endCol = startCol + blockColCount - 1;
+            const lStart = colIndexToLetter(startCol);
+            const lEnd = colIndexToLetter(endCol);
 
-            const lDate = colLetter(cDate);
-            const lImp = colLetter(cImp);
-            const lExp = colLetter(cExp);
-            const lStock = colLetter(cStock);
-            const lRem = colLetter(cRem);
+            const colIdxByKey: Partial<Record<string, number>> = {};
+            const colLetterByKey: Partial<Record<string, string>> = {};
+            activeCols.forEach((col, i) => {
+                const absCol = startCol + i;
+                colIdxByKey[col.key] = absCol;
+                colLetterByKey[col.key] = colIndexToLetter(absCol);
+            });
+
+            const lDate = colLetterByKey.reportDate;
+            const lImp = colLetterByKey.importWeight;
+            const lExp = colLetterByKey.exportWeight;
+            const lStock = colLetterByKey.closingStock;
 
             // Row 2: Title
-            sheet.mergeCells(`${lDate}2:${lRem}2`);
-            const titleCell = sheet.getRow(2).getCell(cDate);
+            if (endCol > startCol) sheet.mergeCells(`${lStart}2:${lEnd}2`);
+            const titleCell = sheet.getRow(2).getCell(startCol);
             titleCell.value = 'BÁO CÁO NHẬP- XUẤT KHO';
             titleCell.font = { name: 'Cambria', family: 1, size: 14, bold: true, color: { theme: 1 } };
             titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
             // Row 3: Subtitle
-            sheet.mergeCells(`${lDate}3:${lRem}3`);
-            const subTitleCell = sheet.getRow(3).getCell(cDate);
+            if (endCol > startCol) sheet.mergeCells(`${lStart}3:${lEnd}3`);
+            const subTitleCell = sheet.getRow(3).getCell(startCol);
             subTitleCell.value = 'DAILY IMPORTED -EXPORTED  REPORT';
             subTitleCell.font = { name: 'Cambria', family: 1, size: 14, italic: true, color: { theme: 1 } };
             subTitleCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
+            const infoValStartCol = Math.min(startCol + 1, endCol);
+            const infoValEndCol = Math.min(startCol + 2, endCol);
+            const lInfoValStart = colIndexToLetter(infoValStartCol);
+            const lInfoValEnd = colIndexToLetter(infoValEndCol);
+
             // Row 5: Nguồn gốc (Origin)
-            sheet.getCell(`${lDate}5`).value = 'Nguồn gốc (Origin): ';
-            sheet.getCell(`${lDate}5`).font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
-            sheet.getCell(`${lDate}5`).alignment = { vertical: 'middle' };
-            sheet.mergeCells(`${lImp}5:${colLetter(cImp + 1)}5`);
-            const whOriginCell = sheet.getCell(`${lImp}5`);
-            whOriginCell.value = `${b.whId} NGUYÊN NGỌC`;
-            whOriginCell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
-            whOriginCell.alignment = { vertical: 'middle' };
+            sheet.getCell(`${lStart}5`).value = 'Nguồn gốc (Origin): ';
+            sheet.getCell(`${lStart}5`).font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
+            sheet.getCell(`${lStart}5`).alignment = { vertical: 'middle' };
+            if (blockColCount >= 2) {
+                if (infoValEndCol > infoValStartCol) sheet.mergeCells(`${lInfoValStart}5:${lInfoValEnd}5`);
+                const whOriginCell = sheet.getCell(`${lInfoValStart}5`);
+                whOriginCell.value = `${b.whId} NGUYÊN NGỌC`;
+                whOriginCell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
+                whOriginCell.alignment = { vertical: 'middle' };
+            }
 
             // Row 6: Khách hàng
-            sheet.getCell(`${lDate}6`).value = 'Khách hàng';
-            sheet.getCell(`${lDate}6`).font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
-            sheet.getCell(`${lDate}6`).alignment = { vertical: 'middle' };
-            sheet.mergeCells(`${lImp}6:${colLetter(cImp + 1)}6`);
-            const custCell = sheet.getCell(`${lImp}6`);
-            custCell.value = b.customer || 'GỖ BÌNH ĐỊNH';
-            custCell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
-            custCell.alignment = { vertical: 'middle' };
+            sheet.getCell(`${lStart}6`).value = 'Khách hàng';
+            sheet.getCell(`${lStart}6`).font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
+            sheet.getCell(`${lStart}6`).alignment = { vertical: 'middle' };
+            if (blockColCount >= 2) {
+                if (infoValEndCol > infoValStartCol) sheet.mergeCells(`${lInfoValStart}6:${lInfoValEnd}6`);
+                const custCell = sheet.getCell(`${lInfoValStart}6`);
+                custCell.value = b.customer || 'GỖ BÌNH ĐỊNH';
+                custCell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
+                custCell.alignment = { vertical: 'middle' };
+            }
 
             // Row 7: Loại hàng
-            sheet.getCell(`${lDate}7`).value = 'Loại hàng:     ';
-            sheet.getCell(`${lDate}7`).font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
-            sheet.getCell(`${lDate}7`).alignment = { vertical: 'middle' };
-            sheet.mergeCells(`${lImp}7:${colLetter(cImp + 1)}7`);
-            const cargoCell = sheet.getCell(`${lImp}7`);
-            cargoCell.value = 'VIÊN NÉN GỖ';
-            cargoCell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
-            cargoCell.alignment = { vertical: 'middle' };
+            sheet.getCell(`${lStart}7`).value = 'Loại hàng:     ';
+            sheet.getCell(`${lStart}7`).font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
+            sheet.getCell(`${lStart}7`).alignment = { vertical: 'middle' };
+            if (blockColCount >= 2) {
+                if (infoValEndCol > infoValStartCol) sheet.mergeCells(`${lInfoValStart}7:${lInfoValEnd}7`);
+                const cargoCell = sheet.getCell(`${lInfoValStart}7`);
+                cargoCell.value = 'VIÊN NÉN GỖ';
+                cargoCell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
+                cargoCell.alignment = { vertical: 'middle' };
+            }
 
             // Row 9: Headers
             const whNumber = b.whId.replace('KHO ', '').trim();
-            const headers = [
-                'Ngày\nDate',
-                `NHẬP KHO ${whNumber}`,
-                `XUẤT KHO ${whNumber}`,
-                'Tồn cuối \nStock',
-                'Ghi chú\nRemarks '
-            ];
             const hRow = sheet.getRow(9);
             const fillPattern = headerFills[b.whId] || headerFills['KHO 1'];
-            headers.forEach((h, i) => {
-                const cell = hRow.getCell(b.startCol + i);
-                cell.value = h;
+            activeCols.forEach((col, i) => {
+                const cell = hRow.getCell(startCol + i);
+                if (col.key === 'importWeight' && col.excelHeader === 'NHẬP KHO') {
+                    cell.value = `NHẬP KHO ${whNumber}`;
+                } else if (col.key === 'exportWeight' && col.excelHeader === 'XUẤT KHO') {
+                    cell.value = `XUẤT KHO ${whNumber}`;
+                } else {
+                    cell.value = col.excelHeader;
+                }
                 cell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
                 cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
                 cell.fill = fillPattern;
@@ -6359,46 +6743,53 @@ export const WarehouseInventoryService = {
                 const expKg = Math.round(r.exportTons * 1000);
                 const remKg = Math.round(r.remainingStockTons * 1000);
 
-                row.getCell(cDate).value = excelDate;
-                row.getCell(cDate).numFmt = 'dd/mm/yyyy';
-                row.getCell(cDate).alignment = { horizontal: 'center', vertical: 'middle' };
-
-                row.getCell(cImp).value = {
-                    formula: `SUMIF('${b.importSheet}'!B:B,FINAL!${lDate}${rNum},'${b.importSheet}'!G:G)`,
-                    result: impKg
-                };
-                row.getCell(cImp).numFmt = kgFmt;
-                row.getCell(cImp).alignment = { vertical: 'middle' };
-
-                row.getCell(cExp).value = {
-                    formula: `SUMIF('${b.exportSheet}'!B:B,FINAL!${lDate}${rNum},'${b.exportSheet}'!G:G)`,
-                    result: expKg
-                };
-                row.getCell(cExp).numFmt = kgFmt;
-                row.getCell(cExp).alignment = { vertical: 'middle' };
-
-                if (idx === 0) {
-                    row.getCell(cStock).value = {
-                        formula: `${lImp}${rNum}-${lExp}${rNum}`,
-                        result: remKg
-                    };
-                } else {
-                    row.getCell(cStock).value = {
-                        formula: `${lStock}${rNum - 1}+${lImp}${rNum}-${lExp}${rNum}`,
-                        result: remKg
-                    };
-                }
-                row.getCell(cStock).numFmt = numFmt;
-                row.getCell(cStock).alignment = { vertical: 'middle' };
-
-                row.getCell(cRem).value = r.remark || '';
-                row.getCell(cRem).alignment = { vertical: 'middle', wrapText: true };
-
-                for (let i = 0; i < 5; i++) {
-                    const cell = row.getCell(b.startCol + i);
+                activeCols.forEach((col, i) => {
+                    const cell = row.getCell(startCol + i);
+                    switch (col.key) {
+                        case 'reportDate':
+                            cell.value = excelDate;
+                            cell.numFmt = 'dd/mm/yyyy';
+                            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                            break;
+                        case 'importWeight':
+                            cell.value = (lDate && impDateCol && impNetCol)
+                                ? {
+                                    formula: `SUMIF('${b.importSheet}'!${impDateCol}:${impDateCol},FINAL!${lDate}${rNum},'${b.importSheet}'!${impNetCol}:${impNetCol})`,
+                                    result: impKg
+                                }
+                                : impKg;
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { vertical: 'middle' };
+                            break;
+                        case 'exportWeight':
+                            cell.value = (lDate && expDateCol && expNetCol)
+                                ? {
+                                    formula: `SUMIF('${b.exportSheet}'!${expDateCol}:${expDateCol},FINAL!${lDate}${rNum},'${b.exportSheet}'!${expNetCol}:${expNetCol})`,
+                                    result: expKg
+                                }
+                                : expKg;
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { vertical: 'middle' };
+                            break;
+                        case 'closingStock':
+                            if (lImp && lExp && lStock) {
+                                cell.value = idx === 0
+                                    ? { formula: `${lImp}${rNum}-${lExp}${rNum}`, result: remKg }
+                                    : { formula: `${lStock}${rNum - 1}+${lImp}${rNum}-${lExp}${rNum}`, result: remKg };
+                            } else {
+                                cell.value = remKg;
+                            }
+                            cell.numFmt = numFmt;
+                            cell.alignment = { vertical: 'middle' };
+                            break;
+                        case 'remark':
+                            cell.value = r.remark || '';
+                            cell.alignment = { vertical: 'middle', wrapText: true };
+                            break;
+                    }
                     cell.font = { name: 'Cambria', family: 1, size: 11, color: { theme: 1 } };
                     cell.border = thinBorder;
-                }
+                });
             });
 
             const lastDataRow = Math.max(10, b.rows.length + 9);
@@ -6406,10 +6797,10 @@ export const WarehouseInventoryService = {
             const totalRowNum = b.rows.length + 11;
 
             // Blank separator row
-            sheet.mergeCells(`${lDate}${blankRowNum}:${lRem}${blankRowNum}`);
+            if (endCol > startCol) sheet.mergeCells(`${lStart}${blankRowNum}:${lEnd}${blankRowNum}`);
             sheet.getRow(blankRowNum).height = 19.8;
-            for (let i = 0; i < 5; i++) {
-                sheet.getRow(blankRowNum).getCell(b.startCol + i).border = thinBorder;
+            for (let i = 0; i < blockColCount; i++) {
+                sheet.getRow(blankRowNum).getCell(startCol + i).border = thinBorder;
             }
 
             // Total row
@@ -6419,39 +6810,58 @@ export const WarehouseInventoryService = {
             const totalExpKg = Math.round(b.rows.reduce((s, x) => s + x.exportTons, 0) * 1000);
             const closingKg = Math.round((b.rows.length > 0 ? b.rows[b.rows.length - 1]!.remainingStockTons : b.openingStock) * 1000);
 
-            totalRow.getCell(cDate).value = 'Tổng cộng (Total)';
-            totalRow.getCell(cDate).alignment = { horizontal: 'center', vertical: 'middle' };
-            totalRow.getCell(cImp).value = { formula: `SUM(${lImp}10:${lImp}${lastDataRow})`, result: totalImpKg };
-            totalRow.getCell(cImp).numFmt = kgFmt;
-            totalRow.getCell(cImp).alignment = { vertical: 'middle' };
-            totalRow.getCell(cExp).value = { formula: `SUM(${lExp}10:${lExp}${lastDataRow})`, result: totalExpKg };
-            totalRow.getCell(cExp).numFmt = kgFmt;
-            totalRow.getCell(cExp).alignment = { vertical: 'middle' };
-            totalRow.getCell(cStock).value = { formula: `${lStock}${lastDataRow}`, result: closingKg };
-            totalRow.getCell(cStock).numFmt = numFmt;
-            totalRow.getCell(cStock).alignment = { vertical: 'middle' };
-
-            for (let i = 0; i < 5; i++) {
-                const cell = totalRow.getCell(b.startCol + i);
+            activeCols.forEach((col, i) => {
+                const cell = totalRow.getCell(startCol + i);
+                switch (col.key) {
+                    case 'reportDate':
+                        cell.value = 'Tổng cộng (Total)';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'importWeight':
+                        cell.value = lImp ? { formula: `SUM(${lImp}10:${lImp}${lastDataRow})`, result: totalImpKg } : totalImpKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'exportWeight':
+                        cell.value = lExp ? { formula: `SUM(${lExp}10:${lExp}${lastDataRow})`, result: totalExpKg } : totalExpKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'closingStock':
+                        cell.value = lStock ? { formula: `${lStock}${lastDataRow}`, result: closingKg } : closingKg;
+                        cell.numFmt = numFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
                 cell.font = { name: 'Cambria', family: 1, size: 11, bold: true, color: { theme: 1 } };
                 cell.border = thinBorder;
-            }
-        }
+            });
+        });
 
-        // Exact column widths from template
-        sheet.columns = [
-            { width: 20.1 }, { width: 18.6 }, { width: 17.6 }, { width: 19.9 }, { width: 14.7 }, { width: 9.1 },
-            { width: 21.1 }, { width: 18.1 }, { width: 18.6 }, { width: 18.3 }, { width: 17.9 }, { width: 9.1 },
-            { width: 19.0 }, { width: 18.6 }, { width: 16.8 }, { width: 18.0 }, { width: 18.3 }
-        ];
+        // Exact column widths from template when default layout, dynamic otherwise
+        if (isDefaultBlockLayout && blocks.length === 3) {
+            sheet.columns = [
+                { width: 20.1 }, { width: 18.6 }, { width: 17.6 }, { width: 19.9 }, { width: 14.7 }, { width: 9.1 },
+                { width: 21.1 }, { width: 18.1 }, { width: 18.6 }, { width: 18.3 }, { width: 17.9 }, { width: 9.1 },
+                { width: 19.0 }, { width: 18.6 }, { width: 16.8 }, { width: 18.0 }, { width: 18.3 }
+            ];
+        } else {
+            const dynamicWidths: Array<{ width: number }> = [];
+            blocks.forEach((_, blockIdx) => {
+                activeCols.forEach(c => dynamicWidths.push({ width: c.width }));
+                if (blockIdx < blocks.length - 1) dynamicWidths.push({ width: 9.1 });
+            });
+            sheet.columns = dynamicWidths;
+        }
     },
 
     populateGbdImportWorksheet(
         sheet: any,
         warehouseId: WarehouseId,
         _customerName: string,
-        tickets: WarehouseInventoryTicket[]
-    ) {
+        tickets: WarehouseInventoryTicket[],
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -6465,14 +6875,25 @@ export const WarehouseInventoryService = {
             fgColor: { argb: 'FF92D050' },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_123', 'import')
+        );
+        const colCount = activeCols.length;
+        const lastDataRow = Math.max(14, tickets.length + 13);
+        const layout = buildColumnLayout(activeCols, 14, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const facCol = layout.colLetters.factoryWeight;
+        const diffCol = layout.colLetters.weightDiff;
+        const bannerEndLetter = colIndexToLetter(Math.min(Math.max(1, colCount), 13));
 
         // Title and Info Rows 9..12
-        sheet.mergeCells('A9:M9');
+        sheet.mergeCells(`A9:${bannerEndLetter}9`);
         sheet.getCell('A9').value = 'BÁO CÁO CHI TIẾT CÂN NHẬP KHO';
         sheet.getCell('A9').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A9').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
 
-        sheet.mergeCells('A10:M10');
+        sheet.mergeCells(`A10:${bannerEndLetter}10`);
         sheet.getCell('A10').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A10').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A10').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -6496,35 +6917,15 @@ export const WarehouseInventoryService = {
         sheet.getCell('D12').value = 'VIÊN GỖ NÉN';
         sheet.getCell('D12').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('D12').alignment = { vertical: 'middle' };
-        sheet.getCell('L12').value = 'ĐVT : kg';
-        sheet.getCell('L12').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-        sheet.getCell('L12').alignment = { vertical: 'middle' };
+        const unitColLetter = colIndexToLetter(Math.min(12, Math.max(7, colCount)));
+        sheet.getCell(`${unitColLetter}12`).value = 'ĐVT : kg';
+        sheet.getCell(`${unitColLetter}12`).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell(`${unitColLetter}12`).alignment = { vertical: 'middle' };
 
-        const headers = [
-            'STT (No)',
-            'Ngày nhập\nDate',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Nhập/Xuất (In/Out)',
-            'Kho (Warehouse)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Cân nhà máy',
-            'Chênh lệch',
-            'Nơi Nhận',
-            'TÊN KHO',
-            'KHU VỰC',
-            'Nhà xe',
-            'Ghi chú',
-            'Loại hàng'
-        ];
         const hRow = sheet.getRow(13);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = greenHeaderFill;
@@ -6546,69 +6947,108 @@ export const WarehouseInventoryService = {
             const grossKg = Math.round((Number(t.grossWeight) || 0) * 1000);
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
+            const hasFactory = t.factoryWeight != null && t.factoryWeight > 0;
+            const factoryKg = hasFactory ? Math.round(Number(t.factoryWeight) * 1000) : 0;
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'dd/mm/yyyy';
-            row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(3).value = t.soPhieu;
-            row.getCell(3).alignment = { vertical: 'middle' };
-            row.getCell(4).value = t.vehiclePlate;
-            row.getCell(4).alignment = { vertical: 'middle' };
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-            row.getCell(5).alignment = { vertical: 'middle' };
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-            row.getCell(6).alignment = { vertical: 'middle' };
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-            row.getCell(7).alignment = { vertical: 'middle' };
-            row.getCell(8).value = 'Nhập';
-            row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(9).value = whLabel;
-            row.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(10).value = t.weighInTime || '';
-            row.getCell(10).numFmt = 'h:mm:ss';
-            row.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(11).value = t.weighOutTime || '';
-            row.getCell(11).numFmt = 'h:mm:ss';
-            row.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            if (t.factoryWeight != null && t.factoryWeight > 0) {
-                const factoryKg = Math.round(Number(t.factoryWeight) * 1000);
-                row.getCell(12).value = factoryKg;
-                row.getCell(12).numFmt = kgFmt;
-                row.getCell(12).alignment = { vertical: 'middle' };
-                row.getCell(13).value = {
-                    formula: `G${rNum}-L${rNum}`,
-                    result: netKg - factoryKg
-                };
-                row.getCell(13).numFmt = kgFmt;
-                row.getCell(13).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            }
-
-            row.getCell(14).value = t.sourceOrRemark || '';
-            row.getCell(14).alignment = { vertical: 'middle' };
-            row.getCell(15).value = t.originWarehouseName || '';
-            row.getCell(15).alignment = { vertical: 'middle' };
-            row.getCell(16).value = t.originArea || '';
-            row.getCell(16).alignment = { vertical: 'middle' };
-            row.getCell(17).value = t.carrierName || '';
-            row.getCell(17).alignment = { vertical: 'middle' };
-            row.getCell(18).value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
-            row.getCell(18).alignment = { vertical: 'middle' };
-            row.getCell(19).value = t.cargoType || '';
-            row.getCell(19).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 19; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'dd/mm/yyyy';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'flowDirection':
+                        cell.value = 'Nhập';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'warehouse':
+                        cell.value = whLabel;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'factoryWeight':
+                        if (hasFactory) {
+                            cell.value = factoryKg;
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { vertical: 'middle' };
+                        }
+                        break;
+                    case 'weightDiff':
+                        if (hasFactory) {
+                            cell.value = (netCol && facCol)
+                                ? { formula: `${netCol}${rNum}-${facCol}${rNum}`, result: netKg - factoryKg }
+                                : (netKg - factoryKg);
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        }
+                        break;
+                    case 'sourceOrRemark':
+                        cell.value = t.sourceOrRemark || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'originWarehouseName':
+                        cell.value = t.originWarehouseName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'originArea':
+                        cell.value = t.originArea || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'carrierName':
+                        cell.value = t.carrierName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'rawNote':
+                        cell.value = sanitizeNoteWithoutFactoryWeight(t.rawNote, t.factoryWeight);
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
         });
 
-        const lastDataRow = Math.max(14, tickets.length + 13);
         const totalRowNum = tickets.length + 14;
         const totalRow = sheet.getRow(totalRowNum);
         totalRow.height = 20;
@@ -6617,39 +7057,63 @@ export const WarehouseInventoryService = {
         const totalFactoryKg = tickets.reduce((s, t) => s + (t.factoryWeight != null && t.factoryWeight > 0 ? Math.round(Number(t.factoryWeight) * 1000) : 0), 0);
         const totalDiffKg = totalFactoryKg > 0 ? totalNetKg - totalFactoryKg : 0;
 
-        sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
-        totalRow.getCell(1).value = 'Tổng cộng (Total)';
-        totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G14:G${lastDataRow})`, result: totalNetKg };
-        if (totalFactoryKg > 0) {
-            totalRow.getCell(12).value = { formula: `SUBTOTAL(9,L14:L${lastDataRow})`, result: totalFactoryKg };
-            totalRow.getCell(13).value = { formula: `SUBTOTAL(9,M14:M${lastDataRow})`, result: totalDiffKg };
+        const sumKeys = new Set(['netWeight', ...(totalFactoryKg > 0 ? ['factoryWeight', 'weightDiff'] : [])]);
+        const firstSumIdx = activeCols.findIndex(c => sumKeys.has(c.key)) + 1;
+        const mergeEnd = firstSumIdx > 1 ? firstSumIdx - 1 : 0;
+        if (mergeEnd > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(mergeEnd)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'Tổng cộng (Total)';
+        } else if (firstSumIdx !== 1) {
+            totalRow.getCell(1).value = 'Tổng cộng (Total)';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => !sumKeys.has(c.key)) + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'Tổng cộng (Total)';
         }
 
-        for (let c = 1; c <= 19; c++) {
-            const cell = totalRow.getCell(c);
-            cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
-            cell.fill = greenHeaderFill;
-            cell.alignment = { horizontal: c <= 6 ? 'center' : undefined, vertical: 'middle' };
-            cell.border = thinBorder;
-            if (c === 7 || c === 12 || c === 13) {
-                cell.numFmt = kgFmt;
+        if (layout.colIndices.netWeight && netCol) {
+            totalRow.getCell(layout.colIndices.netWeight).value = {
+                formula: `SUBTOTAL(9,${netCol}14:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
+        if (totalFactoryKg > 0) {
+            if (layout.colIndices.factoryWeight && facCol) {
+                totalRow.getCell(layout.colIndices.factoryWeight).value = {
+                    formula: `SUBTOTAL(9,${facCol}14:${facCol}${lastDataRow})`,
+                    result: totalFactoryKg
+                };
+            }
+            if (layout.colIndices.weightDiff && diffCol) {
+                totalRow.getCell(layout.colIndices.weightDiff).value = {
+                    formula: `SUBTOTAL(9,${diffCol}14:${diffCol}${lastDataRow})`,
+                    result: totalDiffKg
+                };
             }
         }
 
-        sheet.columns = [
-            { width: 6.8 }, { width: 17.3 }, { width: 16.4 }, { width: 13.4 }, { width: 14.7 },
-            { width: 14.3 }, { width: 16.4 }, { width: 13.8 }, { width: 14.7 }, { width: 17.1 },
-            { width: 14.8 }, { width: 17.3 }, { width: 15.3 }, { width: 28.9 }, { width: 21.1 },
-            { width: 19.4 }, { width: 14.1 }, { width: 27.8 }, { width: 22 }
-        ];
+        activeCols.forEach((col, i) => {
+            const c = i + 1;
+            const cell = totalRow.getCell(c);
+            cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
+            cell.fill = greenHeaderFill;
+            cell.alignment = { horizontal: mergeEnd > 0 && c <= mergeEnd ? 'center' : undefined, vertical: 'middle' };
+            cell.border = thinBorder;
+            if (col.key === 'netWeight' || col.key === 'factoryWeight' || col.key === 'weightDiff') {
+                cell.numFmt = kgFmt;
+            }
+        });
+
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
+        return layout;
     },
 
     populateGbdExportWorksheet(
         sheet: any,
         warehouseId: WarehouseId,
         _customerName: string,
-        tickets: WarehouseInventoryTicket[]
-    ) {
+        tickets: WarehouseInventoryTicket[],
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -6669,14 +7133,23 @@ export const WarehouseInventoryService = {
             fgColor: { argb: 'FFD9D9D9' },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_123', 'export')
+        );
+        const colCount = activeCols.length;
+        const lastDataRow = Math.max(8, tickets.length + 7);
+        const layout = buildColumnLayout(activeCols, 8, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const bannerEndLetter = colIndexToLetter(Math.min(Math.max(1, colCount), 13));
 
-        sheet.mergeCells('A1:M1');
+        sheet.mergeCells(`A1:${bannerEndLetter}1`);
         sheet.getCell('A1').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
         sheet.getCell('A1').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(1).height = 21.45;
 
-        sheet.mergeCells('A2:M2');
+        sheet.mergeCells(`A2:${bannerEndLetter}2`);
         sheet.getCell('A2').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A2').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -6701,31 +7174,15 @@ export const WarehouseInventoryService = {
         sheet.getCell('C5').value = 'VIÊN GỖ NÉN';
         sheet.getCell('C5').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C5').alignment = { vertical: 'middle' };
-        sheet.getCell('L5').value = 'ĐVT : kg';
-        sheet.getCell('L5').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-        sheet.getCell('L5').alignment = { vertical: 'middle' };
+        const unitColLetter = colIndexToLetter(Math.min(12, Math.max(5, colCount)));
+        sheet.getCell(`${unitColLetter}5`).value = 'ĐVT : kg';
+        sheet.getCell(`${unitColLetter}5`).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell(`${unitColLetter}5`).alignment = { vertical: 'middle' };
 
-        const headers = [
-            'STT (No)',
-            'Ngày xuất\nDate',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Nhập/Xuất (In/Out)',
-            'Kho (Warehouse)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Salan',
-            'Tàu',
-            'Nhà xe',
-            'Loại hàng'
-        ];
         const hRow = sheet.getRow(7);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = greenHeaderFill;
@@ -6748,80 +7205,124 @@ export const WarehouseInventoryService = {
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(2).value = excelDate;
-            row.getCell(2).numFmt = 'dd/mm/yyyy';
-            row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(3).value = t.soPhieu;
-            row.getCell(3).alignment = { vertical: 'middle' };
-            row.getCell(4).value = t.vehiclePlate;
-            row.getCell(4).alignment = { vertical: 'middle' };
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-            row.getCell(5).alignment = { vertical: 'middle' };
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-            row.getCell(6).alignment = { vertical: 'middle' };
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-            row.getCell(7).alignment = { vertical: 'middle' };
-            row.getCell(8).value = 'Xuất';
-            row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(9).value = t.sourceOrRemark || whLabel;
-            row.getCell(9).alignment = { vertical: 'middle' };
-            row.getCell(10).value = t.weighInTime || '';
-            row.getCell(10).numFmt = 'h:mm:ss';
-            row.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(11).value = t.weighOutTime || '';
-            row.getCell(11).numFmt = 'h:mm:ss';
-            row.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(12).value = t.bargeInfo || '';
-            row.getCell(12).alignment = { vertical: 'middle' };
-            row.getCell(13).value = t.vesselName || t.rawNote || '';
-            row.getCell(13).alignment = { vertical: 'middle' };
-            row.getCell(14).value = t.carrierName || '';
-            row.getCell(14).alignment = { vertical: 'middle' };
-            row.getCell(15).value = t.cargoType || '';
-            row.getCell(15).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 15; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'dd/mm/yyyy';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'flowDirection':
+                        cell.value = 'Xuất';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'warehouse':
+                        cell.value = t.sourceOrRemark || whLabel;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'bargeInfo':
+                        cell.value = t.bargeInfo || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vesselName':
+                        cell.value = t.vesselName || t.rawNote || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'carrierName':
+                        cell.value = t.carrierName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
         });
 
-        const lastDataRow = Math.max(8, tickets.length + 7);
         const totalRowNum = tickets.length + 8;
         const totalRow = sheet.getRow(totalRowNum);
         totalRow.height = 20;
         const totalNetKg = tickets.reduce((s, t) => s + Math.round((Number(t.netWeight) || 0) * 1000), 0);
 
-        sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
-        totalRow.getCell(1).value = 'TỔNG CỘNG';
-        totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G8:G${lastDataRow})`, result: totalNetKg };
+        const netIdx = layout.colIndices.netWeight || 0;
+        const mergeEnd = netIdx > 1 ? netIdx - 1 : 0;
+        if (mergeEnd > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(mergeEnd)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else if (netIdx !== 1) {
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => c.key !== 'netWeight') + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'TỔNG CỘNG';
+        }
+        if (netIdx > 0 && netCol) {
+            totalRow.getCell(netIdx).value = {
+                formula: `SUBTOTAL(9,${netCol}8:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
 
-        for (let c = 1; c <= 15; c++) {
+        activeCols.forEach((col, i) => {
+            const c = i + 1;
             const cell = totalRow.getCell(c);
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.fill = grayTotalFill;
-            cell.alignment = { horizontal: c <= 6 ? 'center' : undefined, vertical: 'middle' };
+            cell.alignment = { horizontal: mergeEnd > 0 && c <= mergeEnd ? 'center' : undefined, vertical: 'middle' };
             cell.border = thinBorder;
-            if (c === 7) cell.numFmt = kgFmt;
-        }
+            if (col.key === 'netWeight') cell.numFmt = kgFmt;
+        });
 
-        sheet.columns = [
-            { width: 8.6 }, { width: 14.4 }, { width: 15.8 }, { width: 18.3 }, { width: 20.4 },
-            { width: 20.1 }, { width: 16.1 }, { width: 18.3 }, { width: 20.4 }, { width: 16.3 },
-            { width: 18.9 }, { width: 31.8 }, { width: 26.8 }, { width: 13.3 }, { width: 22 }
-        ];
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
+        return layout;
     },
 
     populateGbdDirectWorksheet(
         sheet: any,
         tickets: WarehouseInventoryTicket[],
-        _customerName?: string
-    ) {
+        _customerName?: string,
+        columnConfig?: ReportColumnItem[]
+    ): SheetColumnLayout {
         const thinBorder = {
             top: { style: 'thin', color: { indexed: 64 } },
             left: { style: 'thin', color: { indexed: 64 } },
@@ -6841,15 +7342,26 @@ export const WarehouseInventoryService = {
             fgColor: { argb: 'FFD9D9D9' },
             bgColor: { indexed: 64 }
         };
+        const activeCols = resolveActiveColumns(
+            columnConfig,
+            getDefaultReportColumnsMeta('KHO_123', 'direct')
+        );
+        const colCount = activeCols.length;
+        const lastDataRow = Math.max(13, tickets.length + 12);
+        const layout = buildColumnLayout(activeCols, 13, lastDataRow);
+        const netCol = layout.colLetters.netWeight;
+        const facCol = layout.colLetters.factoryWeight;
+        const diffCol = layout.colLetters.weightDiff;
+        const bannerEndLetter = colIndexToLetter(Math.min(Math.max(1, colCount), 18));
 
         // Header Title Rows 6..10
-        sheet.mergeCells('A6:R6');
+        sheet.mergeCells(`A6:${bannerEndLetter}6`);
         sheet.getCell('A6').value = 'BÁO CÁO CHI TIẾT CÂN XUẤT KHO';
         sheet.getCell('A6').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('A6').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         sheet.getRow(6).height = 21.45;
 
-        sheet.mergeCells('A7:R7');
+        sheet.mergeCells(`A7:${bannerEndLetter}7`);
         sheet.getCell('A7').value = '(WEIGHING LIST REPORT)';
         sheet.getCell('A7').font = { name: 'Cambria', family: 1, size: 12, bold: true, italic: true, color: { theme: 1 } };
         sheet.getCell('A7').alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -6870,36 +7382,15 @@ export const WarehouseInventoryService = {
         sheet.getCell('C10').value = 'VIÊN NÉN GỖ';
         sheet.getCell('C10').font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
         sheet.getCell('C10').alignment = { vertical: 'middle' };
-        sheet.getCell('N10').value = 'ĐVT : kg';
-        sheet.getCell('N10').font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-        sheet.getCell('N10').alignment = { vertical: 'middle' };
+        const unitColLetter = colIndexToLetter(Math.min(14, Math.max(5, colCount)));
+        sheet.getCell(`${unitColLetter}10`).value = 'ĐVT : kg';
+        sheet.getCell(`${unitColLetter}10`).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+        sheet.getCell(`${unitColLetter}10`).alignment = { vertical: 'middle' };
 
-        const headers = [
-            'STT (No)',
-            'Số phiếu (Serial)',
-            'Số xe (Truck no)',
-            'Ngày xuất\nDate',
-            'T.Lượng vào (Weight in)',
-            'T.Lượng ra (Weight out)',
-            'T.Lượng hàng (N.Weight)',
-            'Nhập/Xuất (In/Out)',
-            'Kho (Warehouse)',
-            'Ngày cân vào',
-            'Ngày cân ra',
-            'Cân nhà máy',
-            'Chênh lệch',
-            'Salan',
-            'Nơi Nhận',
-            'Tên Kho',
-            'Khu Vực',
-            'Tàu',
-            'Nhà xe',
-            'Loại hàng'
-        ];
         const hRow = sheet.getRow(12);
-        headers.forEach((h, i) => {
+        activeCols.forEach((col, i) => {
             const cell = hRow.getCell(i + 1);
-            cell.value = h;
+            cell.value = col.excelHeader;
             cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.fill = greenHeaderFill;
@@ -6919,71 +7410,112 @@ export const WarehouseInventoryService = {
             const grossKg = Math.round((Number(t.grossWeight) || 0) * 1000);
             const tareKg = Math.round((Number(t.tareWeight) || 0) * 1000);
             const netKg = Math.round((Number(t.netWeight) || 0) * 1000);
+            const hasFactory = t.factoryWeight != null && t.factoryWeight > 0;
+            const factoryKg = hasFactory ? Math.round(Number(t.factoryWeight) * 1000) : 0;
 
-            row.getCell(1).value = idx + 1;
-            row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(2).value = t.soPhieu;
-            row.getCell(2).alignment = { vertical: 'middle' };
-            row.getCell(3).value = t.vehiclePlate;
-            row.getCell(3).alignment = { vertical: 'middle' };
-            row.getCell(4).value = excelDate;
-            row.getCell(4).numFmt = 'dd/mm/yyyy';
-            row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(5).value = grossKg;
-            row.getCell(5).numFmt = kgFmt;
-            row.getCell(5).alignment = { vertical: 'middle' };
-            row.getCell(6).value = tareKg;
-            row.getCell(6).numFmt = kgFmt;
-            row.getCell(6).alignment = { vertical: 'middle' };
-            row.getCell(7).value = netKg;
-            row.getCell(7).numFmt = kgFmt;
-            row.getCell(7).alignment = { vertical: 'middle' };
-            row.getCell(8).value = 'Xuất';
-            row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(9).value = t.warehouseId || '';
-            row.getCell(9).alignment = { vertical: 'middle' };
-            row.getCell(10).value = t.weighInTime || '';
-            row.getCell(10).numFmt = 'h:mm:ss';
-            row.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            row.getCell(11).value = t.weighOutTime || '';
-            row.getCell(11).numFmt = 'h:mm:ss';
-            row.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-
-            if (t.factoryWeight != null && t.factoryWeight > 0) {
-                const factoryKg = Math.round(Number(t.factoryWeight) * 1000);
-                row.getCell(12).value = factoryKg;
-                row.getCell(12).numFmt = kgFmt;
-                row.getCell(12).alignment = { vertical: 'middle' };
-                row.getCell(13).value = {
-                    formula: `G${rNum}-L${rNum}`,
-                    result: netKg - factoryKg
-                };
-                row.getCell(13).numFmt = kgFmt;
-                row.getCell(13).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            }
-
-            row.getCell(14).value = t.bargeInfo || '';
-            row.getCell(14).alignment = { vertical: 'middle' };
-            row.getCell(15).value = t.sourceOrRemark || '';
-            row.getCell(15).alignment = { vertical: 'middle' };
-            row.getCell(16).value = t.originWarehouseName || '';
-            row.getCell(16).alignment = { vertical: 'middle' };
-            row.getCell(17).value = t.originArea || '';
-            row.getCell(17).alignment = { vertical: 'middle' };
-            row.getCell(18).value = t.vesselName || t.rawNote || '';
-            row.getCell(18).alignment = { vertical: 'middle' };
-            row.getCell(19).value = t.carrierName || '';
-            row.getCell(19).alignment = { vertical: 'middle' };
-            row.getCell(20).value = t.cargoType || '';
-            row.getCell(20).alignment = { vertical: 'middle' };
-
-            for (let c = 1; c <= 20; c++) {
-                row.getCell(c).font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
-                row.getCell(c).border = thinBorder;
-            }
+            activeCols.forEach((col, i) => {
+                const cell = row.getCell(i + 1);
+                switch (col.key) {
+                    case 'stt':
+                        cell.value = idx + 1;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'soPhieu':
+                        cell.value = t.soPhieu;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vehiclePlate':
+                        cell.value = t.vehiclePlate;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'reportDate':
+                        cell.value = excelDate;
+                        cell.numFmt = 'dd/mm/yyyy';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'grossWeight':
+                        cell.value = grossKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'tareWeight':
+                        cell.value = tareKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'netWeight':
+                        cell.value = netKg;
+                        cell.numFmt = kgFmt;
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'flowDirection':
+                        cell.value = 'Xuất';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'warehouse':
+                        cell.value = t.warehouseId || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'weighInTime':
+                        cell.value = t.weighInTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'weighOutTime':
+                        cell.value = t.weighOutTime || '';
+                        cell.numFmt = 'h:mm:ss';
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        break;
+                    case 'factoryWeight':
+                        if (hasFactory) {
+                            cell.value = factoryKg;
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { vertical: 'middle' };
+                        }
+                        break;
+                    case 'weightDiff':
+                        if (hasFactory) {
+                            cell.value = (netCol && facCol)
+                                ? { formula: `${netCol}${rNum}-${facCol}${rNum}`, result: netKg - factoryKg }
+                                : (netKg - factoryKg);
+                            cell.numFmt = kgFmt;
+                            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        }
+                        break;
+                    case 'bargeInfo':
+                        cell.value = t.bargeInfo || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'sourceOrRemark':
+                        cell.value = t.sourceOrRemark || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'originWarehouseName':
+                        cell.value = t.originWarehouseName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'originArea':
+                        cell.value = t.originArea || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'vesselName':
+                        cell.value = t.vesselName || t.rawNote || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'carrierName':
+                        cell.value = t.carrierName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                    case 'cargoType':
+                        cell.value = t.cargoType || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
+                }
+                cell.font = { name: 'Cambria', family: 1, size: 12, color: { theme: 1 } };
+                cell.border = thinBorder;
+            });
         });
 
-        const lastDataRow = Math.max(13, tickets.length + 12);
         const totalRowNum = tickets.length + 13;
         const totalRow = sheet.getRow(totalRowNum);
         totalRow.height = 20;
@@ -6992,31 +7524,54 @@ export const WarehouseInventoryService = {
         const totalFactoryKg = tickets.reduce((s, t) => s + (t.factoryWeight != null && t.factoryWeight > 0 ? Math.round(Number(t.factoryWeight) * 1000) : 0), 0);
         const totalDiffKg = totalFactoryKg > 0 ? totalNetKg - totalFactoryKg : 0;
 
-        sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
-        totalRow.getCell(1).value = 'TỔNG CỘNG';
-        totalRow.getCell(7).value = { formula: `SUBTOTAL(9,G13:G${lastDataRow})`, result: totalNetKg };
-        if (totalFactoryKg > 0) {
-            totalRow.getCell(12).value = { formula: `SUBTOTAL(9,L13:L${lastDataRow})`, result: totalFactoryKg };
-            totalRow.getCell(13).value = { formula: `SUBTOTAL(9,M13:M${lastDataRow})`, result: totalDiffKg };
+        const sumKeys = new Set(['netWeight', ...(totalFactoryKg > 0 ? ['factoryWeight', 'weightDiff'] : [])]);
+        const firstSumIdx = activeCols.findIndex(c => sumKeys.has(c.key)) + 1;
+        const mergeEnd = firstSumIdx > 1 ? firstSumIdx - 1 : 0;
+        if (mergeEnd > 1) {
+            sheet.mergeCells(`A${totalRowNum}:${colIndexToLetter(mergeEnd)}${totalRowNum}`);
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else if (firstSumIdx !== 1) {
+            totalRow.getCell(1).value = 'TỔNG CỘNG';
+        } else {
+            const labelColIdx = activeCols.findIndex(c => !sumKeys.has(c.key)) + 1;
+            if (labelColIdx > 0) totalRow.getCell(labelColIdx).value = 'TỔNG CỘNG';
         }
 
-        for (let c = 1; c <= 20; c++) {
-            const cell = totalRow.getCell(c);
-            cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
-            cell.fill = grayTotalFill;
-            cell.alignment = { horizontal: c <= 6 ? 'center' : undefined, vertical: 'middle' };
-            cell.border = thinBorder;
-            if (c === 7 || c === 12 || c === 13) {
-                cell.numFmt = kgFmt;
+        if (layout.colIndices.netWeight && netCol) {
+            totalRow.getCell(layout.colIndices.netWeight).value = {
+                formula: `SUBTOTAL(9,${netCol}13:${netCol}${lastDataRow})`,
+                result: totalNetKg
+            };
+        }
+        if (totalFactoryKg > 0) {
+            if (layout.colIndices.factoryWeight && facCol) {
+                totalRow.getCell(layout.colIndices.factoryWeight).value = {
+                    formula: `SUBTOTAL(9,${facCol}13:${facCol}${lastDataRow})`,
+                    result: totalFactoryKg
+                };
+            }
+            if (layout.colIndices.weightDiff && diffCol) {
+                totalRow.getCell(layout.colIndices.weightDiff).value = {
+                    formula: `SUBTOTAL(9,${diffCol}13:${diffCol}${lastDataRow})`,
+                    result: totalDiffKg
+                };
             }
         }
 
-        sheet.columns = [
-            { width: 5.7 }, { width: 15.8 }, { width: 13 }, { width: 17.1 }, { width: 13.4 },
-            { width: 13 }, { width: 15.7 }, { width: 13.4 }, { width: 13.4 }, { width: 13.3 },
-            { width: 14.1 }, { width: 17.9 }, { width: 15.4 }, { width: 17.2 }, { width: 28.9 },
-            { width: 23.4 }, { width: 20.9 }, { width: 24.4 }, { width: 20 }, { width: 22 }
-        ];
+        activeCols.forEach((col, i) => {
+            const c = i + 1;
+            const cell = totalRow.getCell(c);
+            cell.font = { name: 'Cambria', family: 1, size: 12, bold: true, color: { theme: 1 } };
+            cell.fill = grayTotalFill;
+            cell.alignment = { horizontal: mergeEnd > 0 && c <= mergeEnd ? 'center' : undefined, vertical: 'middle' };
+            cell.border = thinBorder;
+            if (col.key === 'netWeight' || col.key === 'factoryWeight' || col.key === 'weightDiff') {
+                cell.numFmt = kgFmt;
+            }
+        });
+
+        sheet.columns = activeCols.map(c => ({ width: c.width }));
+        return layout;
     },
 
     getStandardCarrierDisplay,

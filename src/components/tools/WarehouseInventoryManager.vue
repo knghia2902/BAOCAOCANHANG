@@ -26,7 +26,8 @@ import type {
     WarehouseVehicleMap,
     WarehouseFinalRow,
     CustomWarehouseCustomer,
-    EastwoodContainerYardSummary
+    EastwoodContainerYardSummary,
+    ReportCustomerKey
 } from '@/types/excel';
 import {
     EastwoodContainerService,
@@ -34,6 +35,7 @@ import {
 } from '@/services/excel/EastwoodContainerService';
 import WarehouseVisualMap from './WarehouseVisualMap.vue';
 import EastwoodContainerManager from './EastwoodContainerManager.vue';
+import WarehouseReportConfigPanel from './WarehouseReportConfigPanel.vue';
 
 const emit = defineEmits<{
     (e: 'synced-to-allocator', payload: { syncedTicketsCount: number; matchedBargesCount: number }): void;
@@ -42,6 +44,7 @@ const emit = defineEmits<{
 const { addToast } = useToast();
 
 // Permissions for Warehouse operations
+const isAdmin = computed(() => authStore.role === 'admin');
 const canWhImport = computed(() => authStore.role === 'admin' || hasDetailPermission('warehouse', 'wh_import', 'create'));
 const canWhExport = computed(() => authStore.role === 'admin' || hasDetailPermission('warehouse', 'wh_export', 'read'));
 const canWhConfig = computed(() => authStore.role === 'admin' || hasDetailPermission('warehouse', 'wh_config', 'update'));
@@ -51,10 +54,11 @@ const canWhCustomerDelete = computed(() => authStore.role === 'admin' || hasDeta
 const canWhDeleteTickets = computed(() => authStore.role === 'admin' || hasDetailPermission('warehouse', 'wh_delete_tickets', 'delete'));
 
 type ViewWarehouseMode = WarehouseId | 'KHO 4 - BK' | 'COMBINED_123';
-type SheetTabMode = 'FINAL' | 'IMPORT' | 'EXPORT' | 'DIRECT' | 'PORT_DUST';
+type SheetTabMode = 'FINAL' | 'IMPORT' | 'EXPORT' | 'DIRECT' | 'PORT_DUST' | 'REPORT_CONFIG';
 
 const selectedWarehouseMode = ref<ViewWarehouseMode>('KHO 4');
 const activeSheetTab = ref<SheetTabMode>('IMPORT');
+const previousSheetTabBeforeConfig = ref<Exclude<SheetTabMode, 'REPORT_CONFIG'>>('IMPORT');
 const isVisualMapOpen = ref(true);
 const isContainerYardOpen = ref(false);
 const eastwoodContainerSummary = ref<EastwoodContainerYardSummary>({
@@ -393,6 +397,48 @@ const activeCustomerGroup = computed<'KHO_4' | 'KHO_4_BK' | 'KHO_123' | 'CUSTOM'
     if (selectedWarehouseMode.value === 'KHO 4') return 'KHO_4';
     return 'KHO_123';
 });
+
+const activeReportCustomerKey = computed<ReportCustomerKey>(() => {
+    if (selectedCustomCustomer.value) {
+        return WarehouseInventoryService.getReportCustomerKey(
+            selectedCustomCustomer.value.warehouseId,
+            selectedCustomCustomer.value.customerName
+        );
+    }
+    if (selectedWarehouseMode.value === 'KHO 4 - BK') {
+        return WarehouseInventoryService.getReportCustomerKey('KHO 4 - BK');
+    }
+    if (selectedWarehouseMode.value === 'KHO 4') {
+        return WarehouseInventoryService.getReportCustomerKey('KHO 4');
+    }
+    return WarehouseInventoryService.getReportCustomerKey('COMBINED_123');
+});
+
+const activeReportCustomerLabel = computed<string>(() => {
+    if (selectedCustomCustomer.value) {
+        return `${selectedCustomCustomer.value.warehouseId} (${selectedCustomCustomer.value.customerName})`;
+    }
+    if (selectedWarehouseMode.value === 'KHO 4 - BK') {
+        return `KHO 4 (${configs.value['KHO 4 - BK']?.currentCustomer || 'BÁCH KHOA'})`;
+    }
+    if (selectedWarehouseMode.value === 'KHO 4') {
+        return `KHO 4 (${configs.value['KHO 4']?.currentCustomer || 'EASTWOOD'})`;
+    }
+    return `KHO 1-2-3 (${configs.value['KHO 1']?.currentCustomer || 'GỖ BÌNH ĐỊNH'})`;
+});
+
+function openReportConfigTab() {
+    if (!isAdmin.value) return;
+    if (activeSheetTab.value !== 'REPORT_CONFIG') {
+        previousSheetTabBeforeConfig.value = activeSheetTab.value;
+    }
+    showDeleteMenu.value = false;
+    activeSheetTab.value = 'REPORT_CONFIG';
+}
+
+function closeReportConfigTab() {
+    activeSheetTab.value = previousSheetTabBeforeConfig.value || 'IMPORT';
+}
 
 const showDirectColumnInFinalTable = computed(
     () => showDirectColumnInSingleFinal.value && activeCustomerGroup.value !== 'KHO_123' && activeCustomerGroup.value !== 'KHO_4'
@@ -2271,13 +2317,13 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <span>{{ exportingExcel ? 'Đang export...' : 'Export' }}</span>
                         </button>
 
-                        <!-- Nút 3 chấm thu gọn: Nạp CSV Trạm Cân, Nạp từ Excel Tồn Kho Đang Dùng, Delete all -->
-                        <div v-if="canWhImport || canWhDeleteTickets" class="relative inline-block">
+                        <!-- Nút 3 chấm thu gọn: Nạp CSV Trạm Cân, Nạp từ Excel Tồn Kho Đang Dùng, Tùy chỉnh file báo cáo (Admin), Delete all -->
+                        <div v-if="canWhImport || canWhDeleteTickets || isAdmin" class="relative inline-block">
                             <button
                                 type="button"
                                 @click="showDeleteMenu = !showDeleteMenu"
                                 class="h-7 w-7 rounded-[8px] bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-[#1e293b] border border-slate-200 flex items-center justify-center transition-all active:scale-[0.98] cursor-pointer"
-                                title="Thêm tác vụ (Nạp dữ liệu & Xóa dữ liệu)"
+                                title="Thêm tác vụ (Nạp dữ liệu, Cấu hình & Xóa dữ liệu)"
                             >
                                 <span class="material-symbols-outlined text-base">more_vert</span>
                             </button>
@@ -2320,7 +2366,27 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                     </button>
                                 </template>
 
-                                <div v-if="canWhImport && canWhDeleteTickets" class="h-px bg-slate-100 my-1"></div>
+                                <div v-if="canWhImport && isAdmin" class="h-px bg-slate-100 my-1"></div>
+
+                                <template v-if="isAdmin">
+                                    <div class="px-3 py-1.5 text-xs font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                                        Cấu hình báo cáo (Admin)
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        @click="openReportConfigTab"
+                                        class="px-3.5 py-2.5 text-left hover:bg-primary/5 transition-colors flex items-start gap-2.5 cursor-pointer text-[#1e293b]"
+                                    >
+                                        <span class="material-symbols-outlined text-primary text-lg mt-0.5 shrink-0">tune</span>
+                                        <div class="flex flex-col min-w-0">
+                                            <span class="text-xs font-bold text-slate-800">Tùy chỉnh file báo cáo</span>
+                                            <span class="text-xs text-slate-400 mt-0.5">Chọn &amp; sắp xếp cột xuất Excel theo khách hàng</span>
+                                        </div>
+                                    </button>
+                                </template>
+
+                                <div v-if="(canWhImport || isAdmin) && canWhDeleteTickets" class="h-px bg-slate-100 my-1"></div>
 
                                 <template v-if="canWhDeleteTickets">
                                     <div class="px-3 py-1.5 text-xs font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
@@ -2551,6 +2617,17 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                                 >
                                     {{ portDustTicketsCount }}
                                 </span>
+                            </button>
+
+                            <!-- Active Pill Indicator for Admin-only Tùy chỉnh file báo cáo -->
+                            <button
+                                v-if="isAdmin && activeSheetTab === 'REPORT_CONFIG'"
+                                type="button"
+                                class="px-3 py-1 rounded-lg text-xs font-display font-bold transition-all cursor-pointer flex items-center gap-1.5 h-6.5 shrink-0 bg-primary text-white shadow-soft"
+                                title="Đang mở cấu hình tùy chỉnh file báo cáo (Admin)"
+                            >
+                                <span class="material-symbols-outlined text-sm">tune</span>
+                                <span>TÙY CHỈNH FILE</span>
                             </button>
                         </div>
 
@@ -3765,6 +3842,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                     </tfoot>
                 </table>
             </div>
+
+            <!-- TAB: ADMIN-ONLY TÙY CHỈNH FILE BÁO CÁO -->
+            <WarehouseReportConfigPanel
+                v-else-if="activeSheetTab === 'REPORT_CONFIG' && isAdmin"
+                :customer-key="activeReportCustomerKey"
+                :customer-label="activeReportCustomerLabel"
+                :updated-by="authStore.displayName || authStore.user || 'Admin'"
+                @close="closeReportConfigTab"
+            />
             <!-- /Card 3: Sheet Tabs + Main Table Content -->
             </div>
                 </template>

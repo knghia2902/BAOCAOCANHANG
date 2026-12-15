@@ -2613,4 +2613,278 @@ describe('WarehouseInventoryService', () => {
             expect((ws?.getCell('M8').value as any).formula).toBe('SUM(M5:M7)');
         });
     });
+
+    describe('Per-Customer Report Template Customization', () => {
+        it('resolves column letters and customer keys accurately', async () => {
+            const { colIndexToLetter, resolveReportCustomerKey } = await import('@/services/excel/WarehouseReportTemplates');
+            expect(colIndexToLetter(1)).toBe('A');
+            expect(colIndexToLetter(7)).toBe('G');
+            expect(colIndexToLetter(26)).toBe('Z');
+            expect(colIndexToLetter(27)).toBe('AA');
+
+            expect(resolveReportCustomerKey('KHO 4')).toBe('KHO_4');
+            expect(resolveReportCustomerKey('KHO 4 - BK')).toBe('KHO_4_BK');
+            expect(resolveReportCustomerKey('KHO 1')).toBe('KHO_123');
+            expect(resolveReportCustomerKey('COMBINED_123')).toBe('KHO_123');
+            expect(resolveReportCustomerKey('KHO 2', 'Công Ty Gỗ Việt')).toBe('CUSTOM:CONG TY GO VIET');
+        });
+
+        it('applies custom column order, toggles, and dynamic formulas in Single-Warehouse export', async () => {
+            const ExcelJS = await import('exceljs');
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'CUSTOM_IMP_1',
+                    soPhieu: 'P-9001',
+                    reportDate: '2026-11-25',
+                    weighOutDate: '2026-11-25',
+                    weighOutTime: '08:00:00',
+                    flowType: 'IMPORT',
+                    warehouseId: 'KHO 4',
+                    customerName: 'EASTWOOD',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '50H-999.01',
+                    carrierName: 'NGUYÊN NGỌC',
+                    grossWeight: 55,
+                    tareWeight: 15,
+                    netWeight: 40,
+                    factoryWeight: 39.5,
+                    sourceOrRemark: 'NHÀ MÁY A',
+                    rawNote: ''
+                },
+                {
+                    id: 'CUSTOM_EXP_1',
+                    soPhieu: 'P-9002',
+                    reportDate: '2026-11-25',
+                    weighOutDate: '2026-11-25',
+                    weighOutTime: '10:00:00',
+                    flowType: 'EXPORT',
+                    warehouseId: 'KHO 4',
+                    customerName: 'EASTWOOD',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '50H-999.02',
+                    carrierName: 'NGUYÊN NGỌC',
+                    grossWeight: 45,
+                    tareWeight: 15,
+                    netWeight: 30,
+                    bargeInfo: 'SL 123',
+                    vesselName: 'MV TEST',
+                    sourceOrRemark: 'KHO 4',
+                    rawNote: ''
+                }
+            ];
+
+            // Reorder IMPORT: vehiclePlate(A), reportDate(B), netWeight(C), factoryWeight(D), weightDiff(E)
+            // Reorder EXPORT: vehiclePlate(A), netWeight(B), reportDate(C)
+            const customTemplate = {
+                customerKey: 'KHO_4' as const,
+                sheets: {
+                    import: [
+                        { key: 'vehiclePlate', enabled: true },
+                        { key: 'reportDate', enabled: true },
+                        { key: 'netWeight', enabled: true },
+                        { key: 'factoryWeight', enabled: true },
+                        { key: 'weightDiff', enabled: true },
+                        { key: 'stt', enabled: false },
+                        { key: 'soPhieu', enabled: false },
+                        { key: 'grossWeight', enabled: false },
+                        { key: 'tareWeight', enabled: false },
+                        { key: 'weighInTime', enabled: false },
+                        { key: 'weighOutTime', enabled: false },
+                        { key: 'sourceOrRemark', enabled: false },
+                        { key: 'rawNote', enabled: false },
+                        { key: 'carrierName', enabled: false },
+                        { key: 'cargoType', enabled: false }
+                    ],
+                    export: [
+                        { key: 'vehiclePlate', enabled: true },
+                        { key: 'netWeight', enabled: true },
+                        { key: 'reportDate', enabled: true },
+                        { key: 'stt', enabled: false },
+                        { key: 'soPhieu', enabled: false },
+                        { key: 'grossWeight', enabled: false },
+                        { key: 'tareWeight', enabled: false },
+                        { key: 'flowDirection', enabled: false },
+                        { key: 'warehouse', enabled: false },
+                        { key: 'weighInTime', enabled: false },
+                        { key: 'weighOutTime', enabled: false },
+                        { key: 'bargeInfo', enabled: false },
+                        { key: 'vesselName', enabled: false },
+                        { key: 'rawNote', enabled: false },
+                        { key: 'cargoType', enabled: false }
+                    ]
+                }
+            };
+
+            const { buffer } = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', {
+                tickets,
+                reportTemplate: customTemplate
+            });
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(buffer);
+
+            const impWs = wb.getWorksheet('IMPORT 4')!;
+            expect(impWs.getRow(6).getCell(1).value).toBe('Số xe (Truck no)');
+            expect(impWs.getRow(6).getCell(3).value).toBe('T.Lượng hàng (N.Weight)');
+            expect(impWs.getRow(6).getCell(4).value).toBe('Cân Nhà Máy');
+            expect(impWs.getRow(6).getCell(5).value).toBe('Chênh lệch');
+            expect(impWs.getRow(6).getCell(6).value).toBeNull();
+
+            // Dynamic weightDiff formula: C7-D7 (not hardcoded G7-J7)
+            expect((impWs.getRow(7).getCell(5).value as any).formula).toBe('C7-D7');
+            expect((impWs.getRow(7).getCell(5).value as any).result).toBe(500);
+            // Dynamic SUBTOTAL in total row (row 8)
+            expect((impWs.getRow(8).getCell(3).value as any).formula).toBe('SUBTOTAL(9,C7:C7)');
+            expect((impWs.getRow(8).getCell(4).value as any).formula).toBe('SUBTOTAL(9,D7:D7)');
+
+            const expWs = wb.getWorksheet('EXPORT 4')!;
+            expect(expWs.getRow(7).getCell(1).value).toBe('Số xe (Truck no)');
+            expect(expWs.getRow(7).getCell(2).value).toBe('T.Lượng hàng (N.Weight)');
+            expect(expWs.getRow(7).getCell(3).value).toBe('Ngày xuất\n(Date)');
+            // Dynamic top subtotal in B6 and bottom subtotal in B9
+            expect((expWs.getCell('B6').value as any).formula).toBe('SUBTOTAL(9,B8:B8)');
+            expect((expWs.getRow(9).getCell(2).value as any).formula).toBe('SUBTOTAL(9,B8:B8)');
+
+            // FINAL 4 SUMIFS must dynamically reference IMPORT 4 ($C, $B) and EXPORT 4 ($B, $C)
+            const finalWs = wb.getWorksheet('FINAL 4')!;
+            expect((finalWs.getRow(8).getCell(2).value as any).formula).toBe(
+                "SUMIFS('IMPORT 4'!$C$6:$C$50000,'IMPORT 4'!$B$6:$B$50000,A8)"
+            );
+            expect((finalWs.getRow(8).getCell(3).value as any).formula).toBe(
+                "SUMIFS('EXPORT 4'!$B$8:$B$50000,'EXPORT 4'!$C$8:$C$50000,A8)"
+            );
+        });
+
+        it('falls back to static values without broken formulas when formula-dependent columns are hidden', async () => {
+            const ExcelJS = await import('exceljs');
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'FALLBACK_IMP_1',
+                    soPhieu: 'P-9101',
+                    reportDate: '2026-11-26',
+                    weighOutDate: '2026-11-26',
+                    weighOutTime: '08:00:00',
+                    flowType: 'IMPORT',
+                    warehouseId: 'KHO 4',
+                    customerName: 'EASTWOOD',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '50H-999.10',
+                    carrierName: 'NGUYÊN NGỌC',
+                    grossWeight: 55,
+                    tareWeight: 15,
+                    netWeight: 40,
+                    factoryWeight: 39.2,
+                    sourceOrRemark: 'NHÀ MÁY B',
+                    rawNote: ''
+                }
+            ];
+
+            // Hide reportDate and factoryWeight on IMPORT, keep weightDiff and netWeight
+            const template = WarehouseInventoryService.getDefaultReportTemplate('KHO_4');
+            template.sheets.import = template.sheets.import!.map(item => ({
+                ...item,
+                enabled: item.key === 'vehiclePlate' || item.key === 'netWeight' || item.key === 'weightDiff'
+            }));
+
+            const { buffer } = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', {
+                tickets,
+                reportTemplate: template
+            });
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(buffer);
+
+            const impWs = wb.getWorksheet('IMPORT 4')!;
+            // weightDiff (col 3) falls back to static number 800 because factoryWeight is hidden
+            expect(impWs.getRow(7).getCell(3).value).toBe(800);
+
+            // FINAL 4 importWeight (col 2) falls back to static 40000 because IMPORT 4 reportDate is hidden
+            const finalWs = wb.getWorksheet('FINAL 4')!;
+            expect(finalWs.getRow(8).getCell(2).value).toBe(40000);
+        });
+
+        it('applies custom columns & dynamic SUMIF in Combined GBD (KHO_123) export', async () => {
+            const ExcelJS = await import('exceljs');
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'GBD_TPL_IMP_1',
+                    soPhieu: 'P-GBD-1',
+                    reportDate: '2026-11-27',
+                    weighOutDate: '2026-11-27',
+                    weighOutTime: '09:00:00',
+                    flowType: 'IMPORT',
+                    warehouseId: 'KHO 1',
+                    customerName: 'GỖ BÌNH ĐỊNH',
+                    cargoType: 'Viên gỗ nén',
+                    vehiclePlate: '60H-123.45',
+                    carrierName: 'TTP',
+                    grossWeight: 50,
+                    tareWeight: 15,
+                    netWeight: 35,
+                    factoryWeight: 34.8,
+                    sourceOrRemark: 'GREEN WOOD',
+                    originWarehouseName: 'GREEN WOOD',
+                    originArea: 'Phường Đồng Xoài',
+                    rawNote: ''
+                }
+            ];
+
+            const template = WarehouseInventoryService.getDefaultReportTemplate('KHO_123');
+            // IMPORT: vehiclePlate(A), netWeight(B), reportDate(C), factoryWeight(D), weightDiff(E)
+            template.sheets.import = [
+                { key: 'vehiclePlate', enabled: true },
+                { key: 'netWeight', enabled: true },
+                { key: 'reportDate', enabled: true },
+                { key: 'factoryWeight', enabled: true },
+                { key: 'weightDiff', enabled: true },
+                ...template.sheets.import!
+                    .filter(c => !['vehiclePlate', 'netWeight', 'reportDate', 'factoryWeight', 'weightDiff'].includes(c.key))
+                    .map(c => ({ ...c, enabled: false }))
+            ];
+            // FINAL: hide remark (4 cols per block -> blocks at col 1, 6, 11)
+            template.sheets.final = template.sheets.final!.map(c => ({
+                ...c,
+                enabled: c.key !== 'remark'
+            }));
+
+            const { buffer } = await WarehouseInventoryService.exportCombined123WarehouseWorkbook({
+                tickets,
+                reportTemplate: template
+            });
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(buffer);
+
+            const imp1 = wb.getWorksheet('IMPORT 1')!;
+            expect(imp1.getRow(13).getCell(1).value).toBe('Số xe (Truck no)');
+            expect((imp1.getRow(14).getCell(5).value as any).formula).toBe('B14-D14');
+            expect((imp1.getRow(15).getCell(2).value as any).formula).toBe('SUBTOTAL(9,B14:B14)');
+
+            const finalWs = wb.getWorksheet('FINAL')!;
+            // Block 1 KHO 1: A=Date, B=NHẬP KHO 1, C=XUẤT KHO 1, D=Stock; Block 2 KHO 2 starts at col 6 (F)
+            expect(finalWs.getRow(9).getCell(1).value).toBe('Ngày\nDate');
+            expect(finalWs.getRow(9).getCell(6).value).toBe('Ngày\nDate');
+            expect((finalWs.getRow(10).getCell(2).value as any).formula).toBe(
+                "SUMIF('IMPORT 1'!C:C,FINAL!A10,'IMPORT 1'!B:B)"
+            );
+        });
+
+        it('persists and resets per-customer report templates independently via dbContext/SettingsService', async () => {
+            const ewTemplate = WarehouseInventoryService.getDefaultReportTemplate('KHO_4');
+            ewTemplate.sheets.import = ewTemplate.sheets.import!.map(c =>
+                c.key === 'cargoType' ? { ...c, enabled: false } : c
+            );
+
+            await WarehouseInventoryService.saveReportTemplate('KHO_4', ewTemplate);
+
+            const loadedEw = await WarehouseInventoryService.getCustomerReportTemplate('KHO_4', true);
+            const loadedBk = await WarehouseInventoryService.getCustomerReportTemplate('KHO_4_BK', true);
+
+            expect(loadedEw.sheets.import!.find(c => c.key === 'cargoType')?.enabled).toBe(false);
+            // Bách Khoa remains unaffected (default enabled)
+            expect(loadedBk.sheets.import!.find(c => c.key === 'cargoType')?.enabled).toBe(true);
+
+            // Reset KHO_4 back to defaults
+            await WarehouseInventoryService.resetReportTemplate('KHO_4');
+            const afterReset = await WarehouseInventoryService.getCustomerReportTemplate('KHO_4', true);
+            expect(afterReset.sheets.import!.find(c => c.key === 'cargoType')?.enabled).toBe(true);
+        });
+    });
 });
