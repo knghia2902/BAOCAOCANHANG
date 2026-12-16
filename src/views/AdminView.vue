@@ -546,6 +546,7 @@ const SUBSYSTEM_ORDER = [
     'vehicles',
     'minutes',
     'payment_workflow',
+    'shipment_workflow',
     'categories'
 ] as const;
 
@@ -605,6 +606,12 @@ const subsystemGroups = {
             name: 'Quy trình',
             description: 'Tạo đề nghị thanh toán, phê duyệt theo bước & thiết kế sơ đồ Workflow',
             icon: 'schema'
+        },
+        {
+            id: 'shipment_workflow',
+            name: 'Workflow Lô Hàng',
+            description: 'Quản lý quy trình 7 bước lô hàng (1 lô = 1 nguồn tàu): Tạo lô, Làm hàng, Chốt SL & Duyệt ĐNTT',
+            icon: 'route'
         }
     ] as SubsystemItem[],
     danhMuc: [
@@ -662,6 +669,16 @@ const actionPermissionsMapping: Record<string, ActionPermissionItem[]> = {
         { name: 'Tạo & theo dõi Đề nghị thanh toán', permId: 'pw_request_manage', showView: true, showCreate: true, showUpdate: true, showDelete: true },
         { name: 'Phê duyệt / Trả lại / Từ chối đề nghị', permId: 'pw_approve', showView: true, showCreate: false, showUpdate: true, showDelete: false },
         { name: 'Thiết kế & cấu hình Workflow', permId: 'pw_builder', showView: true, showCreate: true, showUpdate: true, showDelete: true }
+    ],
+    shipment_workflow: [
+        { name: 'Tạo lô hàng mới (gắn 1 nguồn tàu)', permId: 'create_lot', showView: true, showCreate: true, showUpdate: false, showDelete: false },
+        { name: 'Trưởng nhóm duyệt / từ chối tạo lô', permId: 'leader_approve', showView: true, showCreate: false, showUpdate: true, showDelete: false },
+        { name: 'Thực hiện làm hàng', permId: 'handle_cargo', showView: true, showCreate: false, showUpdate: true, showDelete: false },
+        { name: 'Chốt số liệu làm hàng', permId: 'finalize_data', showView: true, showCreate: false, showUpdate: true, showDelete: false },
+        { name: 'Lập & trình ĐNTT', permId: 'create_dntt', showView: true, showCreate: true, showUpdate: true, showDelete: false },
+        { name: 'Kế toán duyệt / trả lại / từ chối ĐNTT', permId: 'accountant_approve', showView: true, showCreate: false, showUpdate: true, showDelete: false },
+        { name: 'Trưởng phòng duyệt / trả lại / từ chối ĐNTT', permId: 'manager_approve', showView: true, showCreate: false, showUpdate: true, showDelete: false },
+        { name: 'Xóa lô hàng', permId: 'delete_lot', showView: false, showCreate: false, showUpdate: false, showDelete: true }
     ],
     categories: [
         { name: 'Danh sách xe', permId: 'cat_vehicles', showView: true, showCreate: true, showUpdate: true, showDelete: true },
