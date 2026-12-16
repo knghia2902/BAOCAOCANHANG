@@ -160,8 +160,7 @@ describe('Permission Schema & Authorization Guards', () => {
             'ocr',
             'minutes',
             'categories',
-            'payment_workflow',
-            'shipment_workflow'
+            'payment_workflow'
         ]);
     });
 

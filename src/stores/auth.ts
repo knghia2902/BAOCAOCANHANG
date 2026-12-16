@@ -63,7 +63,7 @@ try {
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
     admin: {
         label: DEFAULT_ROLE_LABELS.admin,
-        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'converter', 'merger', 'ocr', 'payment_workflow', 'shipment_workflow'],
+        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'converter', 'merger', 'ocr', 'payment_workflow'],
         description: 'Quản trị viên toàn quyền hệ thống',
         canCreate: true,
         canUpdate: true,
@@ -77,13 +77,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
             vehicles: ['veh_barge_profile'],
             minutes: ['min_create', 'min_export'],
             payment_workflow: ['pw_request_manage', 'pw_approve', 'pw_builder'],
-            shipment_workflow: ['create_lot', 'leader_approve', 'handle_cargo', 'finalize_data', 'create_dntt', 'accountant_approve', 'manager_approve', 'delete_lot'],
             categories: ['cat_vehicles', 'cat_customers', 'cat_warehouses', 'cat_goods']
         }
     },
     staff: {
         label: DEFAULT_ROLE_LABELS.staff,
-        tools: ['converter', 'merger', 'ocr', 'minutes', 'categories', 'payment_workflow', 'shipment_workflow'],
+        tools: ['converter', 'merger', 'ocr', 'minutes', 'categories', 'payment_workflow'],
         description: 'Nhân viên văn phòng, xử lý tài liệu Excel/PDF và biên bản',
         canCreate: true,
         canUpdate: true,
@@ -91,13 +90,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
         detailPermissions: {
             minutes: ['min_create', 'min_export'],
             payment_workflow: ['pw_request_manage', 'pw_approve'],
-            shipment_workflow: ['create_lot', 'handle_cargo', 'finalize_data', 'create_dntt'],
             categories: ['cat_vehicles:read', 'cat_customers:read', 'cat_warehouses:read', 'cat_goods:read']
         }
     },
     operator: {
         label: DEFAULT_ROLE_LABELS.operator,
-        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'payment_workflow', 'shipment_workflow'],
+        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'minutes', 'categories', 'payment_workflow'],
         description: 'Nhân viên vận hành, quản lý nguồn tàu, dữ liệu cân và báo cáo',
         canCreate: true,
         canUpdate: true,
@@ -111,7 +109,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
             vehicles: ['veh_barge_profile'],
             minutes: ['min_create', 'min_export'],
             payment_workflow: ['pw_request_manage', 'pw_approve'],
-            shipment_workflow: ['create_lot', 'handle_cargo', 'finalize_data', 'create_dntt'],
             categories: [
                 'cat_vehicles:read', 'cat_vehicles:create', 'cat_vehicles:update',
                 'cat_customers:read', 'cat_customers:create', 'cat_customers:update',
@@ -122,7 +119,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
     },
     viewer: {
         label: DEFAULT_ROLE_LABELS.viewer,
-        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'categories', 'payment_workflow', 'shipment_workflow'],
+        tools: ['vessel_source', 'allocator', 'warehouse', 'weighbridge', 'split', 'vehicles', 'categories', 'payment_workflow'],
         description: 'Tài khoản giám sát, chỉ xem dữ liệu và báo cáo sản lượng',
         canCreate: false,
         canUpdate: false,
@@ -135,7 +132,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, RolePermissionConfig> = {
             split: ['split_export:read'],
             vehicles: ['veh_barge_profile:read'],
             payment_workflow: ['pw_request_manage:read'],
-            shipment_workflow: ['create_lot:read'],
             categories: ['cat_vehicles:read', 'cat_customers:read', 'cat_warehouses:read', 'cat_goods:read']
         }
     }

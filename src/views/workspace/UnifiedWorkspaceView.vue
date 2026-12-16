@@ -19,7 +19,6 @@ const GoodsManager = defineAsyncComponent(() => import('@/components/tools/Goods
 const VesselSourceManager = defineAsyncComponent(() => import('@/components/workspace/VesselSourceManager.vue'));
 const MasterCategoryManager = defineAsyncComponent(() => import('@/components/workspace/MasterCategoryManager.vue'));
 const PaymentWorkflowView = defineAsyncComponent(() => import('@/views/tools/PaymentWorkflowView.vue'));
-const ShipmentLotWorkflowView = defineAsyncComponent(() => import('@/views/tools/ShipmentLotWorkflowView.vue'));
 
 const route = useRoute();
 const router = useRouter();
@@ -74,12 +73,6 @@ const nodeMetaMap: Record<string, { title: string; subtitle: string; icon: strin
         title: 'QUY TRÌNH DUYỆT THANH TOÁN 💳',
         subtitle: 'Phân hệ 1 • Thiết kế luồng duyệt động & xử lý đề nghị thanh toán',
         icon: 'schema',
-        group: 'Phân hệ'
-    },
-    'shipment-workflow': {
-        title: 'WORKFLOW LÔ HÀNG 🚢',
-        subtitle: 'Phân hệ 1 • Quy trình 7 bước: Tạo lô (1 tàu) → Làm hàng → Chốt số liệu → ĐNTT → Duyệt → Done',
-        icon: 'route',
         group: 'Phân hệ'
     },
     'category-vehicles': {
@@ -142,8 +135,6 @@ const activeComponent = computed<Component | null>(() => {
             return BargeMinutes;
         case 'payment-workflow':
             return PaymentWorkflowView;
-        case 'shipment-workflow':
-            return ShipmentLotWorkflowView;
         case 'category-vehicles':
             return VehicleManager;
         case 'category-goods':
@@ -165,7 +156,6 @@ const ALL_WORKSPACE_KEYS = [
     'vehicles',
     'minutes',
     'payment-workflow',
-    'shipment-workflow',
     'category-vehicles',
     'category-customers',
     'category-warehouses',
