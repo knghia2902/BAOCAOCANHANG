@@ -146,6 +146,29 @@ body {
     scrollbar-width: none;  /* Firefox */
 }
 
+/* Sleek visible horizontal/vertical scrollbar for wide data tables */
+.scrollbar-thin-x {
+    -ms-overflow-style: auto !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: rgba(74, 120, 194, 0.4) #f1f5f9 !important;
+}
+.scrollbar-thin-x::-webkit-scrollbar {
+    display: block !important;
+    width: 6px !important;
+    height: 8px !important;
+}
+.scrollbar-thin-x::-webkit-scrollbar-track {
+    background: #f1f5f9 !important;
+    border-radius: 9999px !important;
+}
+.scrollbar-thin-x::-webkit-scrollbar-thumb {
+    background: rgba(74, 120, 194, 0.38) !important;
+    border-radius: 9999px !important;
+}
+.scrollbar-thin-x::-webkit-scrollbar-thumb:hover {
+    background: rgba(74, 120, 194, 0.7) !important;
+}
+
 /* Force rounded corners on native date/time inputs across all browsers */
 input[type="date"],
 input[type="time"],

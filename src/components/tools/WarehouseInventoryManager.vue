@@ -2693,7 +2693,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             <!-- TAB 1A: SINGLE WAREHOUSE FINAL TABLE -->
             <div
                 v-if="activeSheetTab === 'FINAL' && selectedWarehouseMode !== 'COMBINED_123'"
-                class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white"
+                class="inventory-table-scroll flex-1 overflow-auto scrollbar-thin-x rounded-[24px] border border-primary/5 bg-white"
             >
                 <table class="w-full text-left border-collapse text-xs font-bold">
                     <thead
@@ -2804,7 +2804,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             <!-- TAB 1B: COMBINED 3-WAREHOUSE HORIZONTAL VIEW (KHO 1, KHO 2, KHO 3) -->
             <div
                 v-else-if="activeSheetTab === 'FINAL' && selectedWarehouseMode === 'COMBINED_123'"
-                class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-slate-50/50 p-2"
+                class="inventory-table-scroll flex-1 overflow-auto scrollbar-thin-x rounded-[24px] border border-primary/5 bg-slate-50/50 p-2"
             >
                 <div class="grid grid-cols-1 xl:grid-cols-3 gap-3 min-w-[1200px]">
                     <div
@@ -2904,7 +2904,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             <!-- TAB 2: IMPORT SHEET DETAILS -->
             <div
                 v-else-if="activeSheetTab === 'IMPORT'"
-                class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white"
+                class="inventory-table-scroll flex-1 overflow-auto scrollbar-thin-x rounded-[24px] border border-primary/5 bg-white"
             >
                 <!-- KHO 1-2-3 (GỖ BÌNH ĐỊNH) 18-COLUMN IMPORT TABLE -->
                 <table v-if="activeCustomerGroup === 'KHO_123'" class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
@@ -3205,7 +3205,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                     </button>
                 </div>
 
-                <div class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white">
+                <div class="inventory-table-scroll flex-1 overflow-auto scrollbar-thin-x rounded-[24px] border border-primary/5 bg-white">
                     <!-- KHO 1-2-3 (GỖ BÌNH ĐỊNH) 14-COLUMN EXPORT TABLE -->
                     <table v-if="activeCustomerGroup === 'KHO_123'" class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
                         <thead class="sticky top-0 z-10 bg-gray-50 text-slate-600 border-b border-slate-200">
@@ -3431,7 +3431,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             <!-- TAB 4: XÁ THẲNG DETAILS -->
             <div
                 v-else-if="activeSheetTab === 'DIRECT'"
-                class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white"
+                class="inventory-table-scroll flex-1 overflow-auto scrollbar-thin-x rounded-[24px] border border-primary/5 bg-white"
             >
                 <!-- KHO 1-2-3 (GỖ BÌNH ĐỊNH) 19-COLUMN XÁ THẲNG TABLE -->
                 <table v-if="activeCustomerGroup === 'KHO_123'" class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
@@ -3723,7 +3723,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
             <!-- TAB 5: BỤI CẦU CẢNG DETAILS -->
             <div
                 v-else-if="activeSheetTab === 'PORT_DUST'"
-                class="inventory-table-scroll flex-1 overflow-auto scrollbar-none rounded-[24px] border border-primary/5 bg-white"
+                class="inventory-table-scroll flex-1 overflow-auto scrollbar-thin-x rounded-[24px] border border-primary/5 bg-white"
             >
                 <table class="w-full text-left border-collapse text-xs font-bold whitespace-nowrap">
                     <thead class="sticky top-0 z-10 bg-primary text-white border-b border-primary/20">
