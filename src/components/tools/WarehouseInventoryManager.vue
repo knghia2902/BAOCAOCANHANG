@@ -512,6 +512,8 @@ let isDataLoading = false;
 let hasInitialLoaded = false;
 let activeLoadPromise: Promise<void> | null = null;
 let pendingForceRefresh = false;
+let backgroundCarrierSyncPromise: Promise<any> | null = null;
+let isDeletingWarehouse = false;
 
 async function loadAllData(silent = false, forceRefresh = false) {
     if (isDataLoading && activeLoadPromise) {
@@ -570,8 +572,12 @@ async function loadAllData(silent = false, forceRefresh = false) {
                     }
                 }
             });
-            if (ticketsWithUpdatedCarrier.length > 0) {
-                WarehouseInventoryService.saveTicketsBulk(ticketsWithUpdatedCarrier).catch(console.warn);
+            if (ticketsWithUpdatedCarrier.length > 0 && !isDeletingWarehouse) {
+                backgroundCarrierSyncPromise = WarehouseInventoryService.saveTicketsBulk(ticketsWithUpdatedCarrier)
+                    .catch(console.warn)
+                    .finally(() => {
+                        backgroundCarrierSyncPromise = null;
+                    });
             }
         } catch (err: any) {
             console.error('Lỗi tải dữ liệu tồn kho:', err);
@@ -1120,28 +1126,39 @@ async function handleClearCurrentWarehouse() {
     if (!confirm(`Bạn có chắc chắn muốn XÓA DỮ LIỆU của ${whName} không?\n(Dữ liệu của các kho khác sẽ được giữ nguyên)`)) {
         return;
     }
+    isDeletingWarehouse = true;
     try {
+        if (backgroundCarrierSyncPromise) {
+            await backgroundCarrierSyncPromise;
+        }
+        let deletedOk = true;
         const activeCust = selectedCustomCustomer.value;
         if (activeCust) {
-            await WarehouseInventoryService.clearWarehouseTickets(activeCust.warehouseId, {
+            deletedOk = await WarehouseInventoryService.clearWarehouseTickets(activeCust.warehouseId, {
                 customerFilter: activeCust.customerName,
                 customCustomerId: activeCust.id
             });
         } else if (selectedWarehouseMode.value === 'COMBINED_123') {
-            await WarehouseInventoryService.clearWarehouseTickets('GROUP_KHO123');
-            await WarehouseInventoryService.clearWarehouseTickets('DIRECT_KHO123');
+            const ok1 = await WarehouseInventoryService.clearWarehouseTickets('GROUP_KHO123');
+            const ok2 = await WarehouseInventoryService.clearWarehouseTickets('DIRECT_KHO123');
+            deletedOk = ok1 && ok2;
         } else if (selectedWarehouseMode.value === 'KHO 4 - BK') {
-            await WarehouseInventoryService.clearWarehouseTickets('KHO 4 - BK');
+            deletedOk = await WarehouseInventoryService.clearWarehouseTickets('KHO 4 - BK');
         } else if (activeSingleWarehouseId.value === 'KHO 4') {
-            await WarehouseInventoryService.clearWarehouseTickets('KHO 4');
-            await WarehouseInventoryService.clearWarehouseTickets('DIRECT_KHO4');
+            deletedOk = await WarehouseInventoryService.clearWarehouseTickets('KHO 4');
         } else {
-            await WarehouseInventoryService.clearWarehouseTickets(activeSingleWarehouseId.value);
+            deletedOk = await WarehouseInventoryService.clearWarehouseTickets(activeSingleWarehouseId.value);
         }
         await loadAllData(false, true);
-        addToast(`Đã xóa sạch dữ liệu của ${whName}!`, 'success');
+        if (deletedOk) {
+            addToast(`Đã xóa sạch dữ liệu của ${whName}!`, 'success');
+        } else {
+            addToast(`Xóa dữ liệu ${whName} trên Cloud chưa hoàn tất (một số phiếu có thể vẫn còn). Vui lòng thử lại!`, 'error');
+        }
     } catch (err: any) {
         addToast('Lỗi khi xóa dữ liệu: ' + (err?.message || err), 'error');
+    } finally {
+        isDeletingWarehouse = false;
     }
 }
 
@@ -1154,12 +1171,22 @@ async function handleClearAllWarehouses() {
     if (!confirm('CẢNH BÁO: Bạn có chắc chắn muốn XÓA TẤT CẢ dữ liệu ở TẤT CẢ các kho (Kho 1, Kho 2, Kho 3, Kho 4 và Xá Thẳng) để làm lại từ đầu không?')) {
         return;
     }
+    isDeletingWarehouse = true;
     try {
-        await WarehouseInventoryService.clearWarehouseTickets('ALL');
+        if (backgroundCarrierSyncPromise) {
+            await backgroundCarrierSyncPromise;
+        }
+        const deletedOk = await WarehouseInventoryService.clearWarehouseTickets('ALL');
         await loadAllData(false, true);
-        addToast('Đã xóa sạch toàn bộ dữ liệu ở tất cả các kho (Kho 1, 2, 3, 4 và Xá thẳng)!', 'success');
+        if (deletedOk) {
+            addToast('Đã xóa sạch toàn bộ dữ liệu ở tất cả các kho (Kho 1, 2, 3, 4 và Xá thẳng)!', 'success');
+        } else {
+            addToast('Xóa toàn bộ dữ liệu trên Cloud chưa hoàn tất. Vui lòng thử lại!', 'error');
+        }
     } catch (err: any) {
         addToast('Lỗi khi xóa dữ liệu: ' + (err?.message || err), 'error');
+    } finally {
+        isDeletingWarehouse = false;
     }
 }
 

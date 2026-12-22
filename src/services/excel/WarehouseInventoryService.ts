@@ -2835,6 +2835,7 @@ export const WarehouseInventoryService = {
                             .select('*')
                             .order('report_date', { ascending: true })
                             .order('weigh_out_time', { ascending: true })
+                            .order('id', { ascending: true })
                             .range(from, from + pageSize - 1);
 
                         if (error) {
@@ -3260,20 +3261,30 @@ export const WarehouseInventoryService = {
 
         const deleteIdsInChunks = async (ids: string[]) => {
             if (!ids || ids.length === 0 || dedicatedTablesMissing) return;
-            const chunkSize = 80;
+            const chunkSize = 40;
             for (let i = 0; i < ids.length; i += chunkSize) {
                 const chunk = ids.slice(i, i + chunkSize);
-                try {
-                    const { error } = await supabase
-                        .from('warehouse_inventory_tickets')
-                        .delete()
-                        .in('id', chunk);
-                    if (error) {
-                        recordCloudDeleteError(error, 'deleteIdsInChunks');
-                        if (dedicatedTablesMissing) break;
+                let attempt = 0;
+                while (attempt < 2) {
+                    attempt++;
+                    try {
+                        const { error } = await supabase
+                            .from('warehouse_inventory_tickets')
+                            .delete()
+                            .in('id', chunk);
+                        if (!error) break;
+                        if (isTableMissingError(error)) {
+                            recordCloudDeleteError(error, 'deleteIdsInChunks');
+                            return;
+                        }
+                        if (attempt >= 2) {
+                            recordCloudDeleteError(error, 'deleteIdsInChunks');
+                        }
+                    } catch (err) {
+                        if (attempt >= 2) {
+                            recordCloudDeleteError(err, 'deleteIdsInChunks');
+                        }
                     }
-                } catch (err) {
-                    recordCloudDeleteError(err, 'deleteIdsInChunks');
                 }
             }
         };
@@ -3366,12 +3377,34 @@ export const WarehouseInventoryService = {
         }
 
         if (target === 'DIRECT_KHO4') {
-            const idsToDelete = current
-                .filter(t => t.flowType === 'DIRECT' && getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4')
-                .map(t => t.id);
-            const remaining = current.filter(t => !(t.flowType === 'DIRECT' && getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4'));
+            const matched = current.filter(
+                t => t.flowType === 'DIRECT' && getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4'
+            );
+            const remaining = current.filter(
+                t => !(t.flowType === 'DIRECT' && getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4')
+            );
             await dbContext.set(LOCAL_TICKETS_KEY, remaining);
-            await deleteIdsInChunks(idsToDelete);
+            let directSqlDeleted = false;
+            if (!dedicatedTablesMissing) {
+                try {
+                    const { error } = await supabase
+                        .from('warehouse_inventory_tickets')
+                        .delete()
+                        .eq('flow_type', 'DIRECT')
+                        .or('customer_name.ilike.%EASTWOOD%,customer_name.ilike.%EAST WOOD%');
+                    if (error) {
+                        recordCloudDeleteError(error, 'clearDirectKho4Sql');
+                    } else {
+                        directSqlDeleted = true;
+                    }
+                } catch (err) {
+                    recordCloudDeleteError(err, 'clearDirectKho4Sql');
+                }
+            }
+            const leftoverIds = directSqlDeleted
+                ? matched.filter(t => !/EAST\s*WOOD/i.test(t.customerName || '')).map(t => t.id)
+                : matched.map(t => t.id);
+            await deleteIdsInChunks(leftoverIds);
             if (dedicatedTablesMissing) {
                 await syncFallbackStateToContentSettings();
             }
@@ -3413,10 +3446,29 @@ export const WarehouseInventoryService = {
         if (target === 'KHO 4 - BK') {
             const isBkMatch = (t: WarehouseInventoryTicket) =>
                 isBachKhoaTicket(t) || getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4_BK';
-            const idsToDelete = current.filter(isBkMatch).map(t => t.id);
+            const matched = current.filter(isBkMatch);
             const remaining = current.filter(t => !isBkMatch(t));
             await dbContext.set(LOCAL_TICKETS_KEY, remaining);
-            await deleteIdsInChunks(idsToDelete);
+            let bkSqlDeleted = false;
+            if (!dedicatedTablesMissing) {
+                try {
+                    const { error } = await supabase
+                        .from('warehouse_inventory_tickets')
+                        .delete()
+                        .or('customer_name.ilike.%BACH KHOA%,customer_name.ilike.%BÁCH KHOA%');
+                    if (error) {
+                        recordCloudDeleteError(error, 'clearKho4BkSql');
+                    } else {
+                        bkSqlDeleted = true;
+                    }
+                } catch (err) {
+                    recordCloudDeleteError(err, 'clearKho4BkSql');
+                }
+            }
+            const leftoverIds = bkSqlDeleted
+                ? matched.filter(t => !/B[AÁ]CH\s*KHOA/i.test(t.customerName || '')).map(t => t.id)
+                : matched.map(t => t.id);
+            await deleteIdsInChunks(leftoverIds);
             if (configs['KHO 4 - BK']) {
                 configs['KHO 4 - BK'].dailyRemarks = {};
                 configs['KHO 4 - BK'].initialStock = 0;
@@ -3441,10 +3493,34 @@ export const WarehouseInventoryService = {
         }
 
         if (target === 'KHO 4') {
-            const idsToDelete = current.filter(t => t.warehouseId === 'KHO 4' && getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4').map(t => t.id);
-            const remaining = current.filter(t => !(t.warehouseId === 'KHO 4' && getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4'));
+            const isKho4EastwoodMatch = (t: WarehouseInventoryTicket) =>
+                getTicketCustomerGroup(t, configs, customCustomers) === 'KHO_4';
+            const matched = current.filter(isKho4EastwoodMatch);
+            const remaining = current.filter(t => !isKho4EastwoodMatch(t));
             await dbContext.set(LOCAL_TICKETS_KEY, remaining);
-            await deleteIdsInChunks(idsToDelete);
+
+            // Direct SQL predicate delete wipes ALL Eastwood rows (IMPORT, EXPORT, DIRECT, PORT_DUST,
+            // warehouse_id = null, and any hidden duplicate DB rows) in 1 request without touching Bách Khoa.
+            let eastwoodSqlDeleted = false;
+            if (!dedicatedTablesMissing) {
+                try {
+                    const { error } = await supabase
+                        .from('warehouse_inventory_tickets')
+                        .delete()
+                        .or('customer_name.ilike.%EASTWOOD%,customer_name.ilike.%EAST WOOD%');
+                    if (error) {
+                        recordCloudDeleteError(error, 'clearKho4EastwoodSql');
+                    } else {
+                        eastwoodSqlDeleted = true;
+                    }
+                } catch (err) {
+                    recordCloudDeleteError(err, 'clearKho4EastwoodSql');
+                }
+            }
+            const leftoverIds = eastwoodSqlDeleted
+                ? matched.filter(t => !/EAST\s*WOOD/i.test(t.customerName || '')).map(t => t.id)
+                : matched.map(t => t.id);
+            await deleteIdsInChunks(leftoverIds);
             if (configs['KHO 4']) {
                 configs['KHO 4'].dailyRemarks = {};
                 configs['KHO 4'].initialStock = 0;
