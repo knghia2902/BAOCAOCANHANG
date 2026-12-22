@@ -527,6 +527,53 @@ export class AllocatorService {
     }
 
     /**
+     * Cập nhật đầy đủ thông tin một chuyến xe trong Sổ theo dõi
+     */
+    static async updateTrip(
+        identifier: { id?: number; ticketNo?: string; stt?: number },
+        trip: any
+    ): Promise<boolean> {
+        let row = this.tripToRow(trip);
+        if (AllocatorService.fileSourceColumnMissing) {
+            const { file_source: _ignored, ...rest } = row;
+            row = rest;
+        }
+
+        const buildQuery = (payload: Partial<AllocatorTripRow>) => {
+            let q = supabase.from(AllocatorService.TABLE_NAME).update(payload);
+            if (identifier.id) {
+                q = q.eq('id', identifier.id);
+            } else if (identifier.ticketNo) {
+                q = q.eq('ticket_no', identifier.ticketNo);
+            } else if (identifier.stt) {
+                q = q.eq('stt', identifier.stt);
+            } else {
+                return null;
+            }
+            return q;
+        };
+
+        const q1 = buildQuery(row);
+        if (!q1) return false;
+
+        let { error } = await q1;
+        if (error && this.isMissingFileSourceColumn(error)) {
+            AllocatorService.fileSourceColumnMissing = true;
+            const { file_source: _ignored, ...rest } = row;
+            const q2 = buildQuery(rest);
+            if (!q2) return false;
+            ({ error } = await q2);
+        }
+
+        if (error) {
+            console.error('Lỗi khi cập nhật chuyến xe trong Sổ theo dõi:', error);
+            return false;
+        }
+        AllocatorService.invalidateCache();
+        return true;
+    }
+
+    /**
      * Cập nhật mã lệnh cho một chuyến xe
      */
     static async updateTripOrderNo(identifier: { id?: number; ticketNo?: string; stt?: number }, orderNo: string): Promise<boolean> {

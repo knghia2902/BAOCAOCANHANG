@@ -1184,9 +1184,13 @@ const historyTotalPages = computed(() => {
     return Math.max(1, Math.ceil(filteredHistoryTrips.value.length / itemsPerPage.value));
 });
 
-// CRUD Phiếu cân (Thêm / Sửa / Xóa / Xóa hết)
+// CRUD Phiếu cân (Thêm / Sửa / Xóa / Xóa hết) — dùng chung cho cả Tab 1 & Tab 2 (Sổ theo dõi)
 const showTicketDialog = ref(false);
 const editingTicket = ref<CSVRecord | null>(null);
+const editingHistoryTrip = ref<SplitTrip | null>(null);
+const syncHistoryEditToReports = ref(true);
+const lockedBargeWarning = ref<string[]>([]);
+const savingTicket = ref(false);
 const dialogTicket = ref<CSVRecord>({
     id: '',
     ticketNo: '',
@@ -1213,6 +1217,8 @@ function openAddTicketDialog() {
         return;
     }
     editingTicket.value = null;
+    editingHistoryTrip.value = null;
+    lockedBargeWarning.value = [];
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const dateStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
@@ -1247,8 +1253,49 @@ function openEditTicketDialog(ticket: CSVRecord) {
         return;
     }
     editingTicket.value = ticket;
+    editingHistoryTrip.value = null;
+    lockedBargeWarning.value = [];
     dialogTicket.value = { ...ticket };
     showTicketDialog.value = true;
+}
+
+function splitDateAndTimeForDialog(d?: Date | string | null): { dateStr: string; timeStr: string } {
+    if (!d) return { dateStr: '', timeStr: '' };
+    const dt = d instanceof Date ? d : new Date(d);
+    if (isNaN(dt.getTime())) return { dateStr: '', timeStr: '' };
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return {
+        dateStr: `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()}`,
+        timeStr: `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+    };
+}
+
+function convertSplitTripToCSVRecord(trip: SplitTrip): CSVRecord {
+    const dt1 = splitDateAndTimeForDialog(trip.date1Obj);
+    const dt2 = splitDateAndTimeForDialog(trip.date2Obj);
+    const netKg = Number(trip.weightNet || (trip.weightTons ? Math.round(trip.weightTons * 1000) : 0));
+    const head = AllocatorService.resolveScaleHead(trip);
+    return {
+        id: String(trip.id || trip.ticketNo || trip.stt || ''),
+        ticketNo: String(trip.ticketNo || trip.sourceTicketNo || '').trim(),
+        sourceTicketNo: String(trip.sourceTicketNo || trip.ticketNo || '').trim(),
+        plateNumber: String(trip.plateNumber || '').trim(),
+        customer: String(trip.customer || '').trim(),
+        weight1: Number(trip.weight1) || 0,
+        weight2: Number(trip.weight2) || 0,
+        weightNet: netKg,
+        dateInStr: dt1.dateStr,
+        timeInStr: dt1.timeStr,
+        dateOutStr: dt2.dateStr || dt1.dateStr,
+        timeOutStr: dt2.timeStr || dt1.timeStr,
+        direction: String(trip.direction || (head === 'FILE_1' ? 'Nhap' : 'Xuat')).trim(),
+        cargoType: String(trip.cargoType || '').trim(),
+        bargeName: String(trip.bargeName || '').trim(),
+        driverName: '',
+        notes: String(trip.notes || '').trim(),
+        orderNo: String(trip.orderNo || '').trim(),
+        fileSource: head
+    };
 }
 
 function convertCSVRecordToRawRow(rec: CSVRecord): RawWeighbridgeRow {
@@ -1345,7 +1392,9 @@ async function syncSingleTicketToInventoryAndContainers(
 }
 
 async function saveTicket() {
-    const isNew = !editingTicket.value || !editingTicket.value.id;
+    if (savingTicket.value) return;
+    const isHistoryEdit = Boolean(editingHistoryTrip.value);
+    const isNew = !isHistoryEdit && (!editingTicket.value || !editingTicket.value.id);
     if (authStore.role !== 'admin' && !hasDetailPermission('allocator', 'al_data_manage', isNew ? 'create' : 'update')) {
         addToast('Bạn không có quyền thực hiện thao tác này!', 'error');
         return;
@@ -1359,6 +1408,100 @@ async function saveTicket() {
     }
     if (dialogTicket.value.weightNet <= 0) {
         addToast('Vui lòng nhập khối lượng hàng hợp lệ!', 'info');
+        return;
+    }
+
+    // Nhánh Sửa trực tiếp từ Tab 2: Sổ theo dõi (đồng bộ 3 chiều sang Tồn kho, Báo cáo lô hàng, Bãi Container)
+    if (isHistoryEdit && editingHistoryTrip.value) {
+        savingTicket.value = true;
+        try {
+            const oldTrip = { ...editingHistoryTrip.value };
+            const prevCsvRec = convertSplitTripToCSVRecord(oldTrip);
+            const rec = { ...dialogTicket.value };
+            const d1 = parseDateTime(rec.dateInStr, rec.timeInStr);
+            const d2 = parseDateTime(rec.dateOutStr || rec.dateInStr, rec.timeOutStr || rec.timeInStr);
+            const nextTrip: SplitTrip = {
+                ...oldTrip,
+                ticketNo: rec.ticketNo.trim(),
+                sourceTicketNo: rec.ticketNo.trim(),
+                orderNo: (rec.orderNo || '').trim(),
+                plateNumber: rec.plateNumber.trim(),
+                customer: (rec.customer || '').trim(),
+                cargoType: (rec.cargoType || '').trim(),
+                weight1: Number(rec.weight1) || 0,
+                weight2: Number(rec.weight2) || 0,
+                weightNet: Number(rec.weightNet) || 0,
+                weightTons: Number(((Number(rec.weightNet) || 0) / 1000).toFixed(2)),
+                direction: rec.direction || oldTrip.direction || '',
+                bargeName: (rec.bargeName || '').trim(),
+                notes: (rec.notes || '').trim(),
+                date1Obj: d1,
+                date2Obj: d2,
+                timeStr: rec.timeInStr ? `${rec.timeInStr}\n${rec.dateInStr}` : rec.dateInStr || oldTrip.timeStr || ''
+            };
+
+            const ok = await AllocatorService.updateTrip(
+                { id: oldTrip.id, ticketNo: oldTrip.ticketNo, stt: oldTrip.stt },
+                nextTrip
+            );
+            if (!ok) {
+                addToast('Lỗi khi cập nhật phiếu cân trong Sổ theo dõi trên máy chủ!', 'error');
+                return;
+            }
+
+            const idx = existingTrips.value.findIndex(
+                t => (oldTrip.id && t.id === oldTrip.id) || (oldTrip.ticketNo && t.ticketNo === oldTrip.ticketNo) || t.stt === oldTrip.stt
+            );
+            if (idx !== -1) {
+                existingTrips.value[idx] = nextTrip;
+            }
+            await dbContext.set('allocator_history_trips', existingTrips.value);
+            syncChannel.postMessage({ type: 'history' });
+
+            const syncNotes: string[] = [];
+            if (syncHistoryEditToReports.value) {
+                const [{ whSynced, contSynced }, shipRes] = await Promise.all([
+                    syncSingleTicketToInventoryAndContainers(prevCsvRec, rec),
+                    WeighbridgeService.syncScaleTicketChange(
+                        {
+                            ticketNo: oldTrip.ticketNo,
+                            plateNumber: oldTrip.plateNumber,
+                            orderNo: oldTrip.orderNo
+                        },
+                        {
+                            ticketNo: nextTrip.ticketNo,
+                            plateNumber: nextTrip.plateNumber,
+                            orderNo: nextTrip.orderNo,
+                            weight1: nextTrip.weight1,
+                            weight2: nextTrip.weight2,
+                            weightNet: nextTrip.weightNet,
+                            dateIn: toLocalISOString(d1),
+                            dateOut: toLocalISOString(d2),
+                            note: nextTrip.notes,
+                            bargeName: nextTrip.bargeName
+                        }
+                    )
+                ]);
+                if (whSynced) syncNotes.push('Tồn kho');
+                if (shipRes.updated > 0 || shipRes.moved > 0) {
+                    syncNotes.push(shipRes.moved > 0 ? 'Báo cáo lô hàng (chuyển lệnh)' : 'Báo cáo lô hàng');
+                    syncChannel.postMessage({ type: 'weighbridge_updated' });
+                }
+                if (contSynced) syncNotes.push('Bãi Cont');
+            }
+
+            showTicketDialog.value = false;
+            editingHistoryTrip.value = null;
+            lockedBargeWarning.value = [];
+            const suffix = syncNotes.length > 0 ? ` • Đã đồng bộ: ${syncNotes.join(', ')}` : '';
+            addToast(`Đã cập nhật Sổ theo dõi thành công!${suffix}`, 'success');
+            await LogService.logAction(
+                'Sửa Sổ Theo Dõi',
+                `Cập nhật phiếu ${nextTrip.ticketNo || nextTrip.plateNumber}${suffix}`
+            );
+        } finally {
+            savingTicket.value = false;
+        }
         return;
     }
 
@@ -1541,33 +1684,28 @@ async function saveSourceTicketsToHistory() {
     }
 }
 
-// Sửa Mã lệnh / Xóa bản ghi trong Sổ Theo Dõi (Tab 2)
+// Sửa đầy đủ thông tin / Xóa bản ghi trong Sổ Theo Dõi (Tab 2) — đồng bộ sang tất cả báo cáo liên quan
 async function editHistoryTripOrderNo(trip: SplitTrip) {
     if (authStore.role !== 'admin' && !hasDetailPermission('allocator', 'al_data_manage', 'update')) {
         addToast('Bạn không có quyền thực hiện thao tác này!', 'error');
         return;
     }
-    const currentOrderNo = trip.orderNo || '';
-    const newOrderNo = prompt(`Nhập Mã lệnh mới cho xe "${trip.plateNumber}":`, currentOrderNo);
-    if (newOrderNo === null) return;
+    editingTicket.value = null;
+    editingHistoryTrip.value = { ...trip };
+    syncHistoryEditToReports.value = true;
+    lockedBargeWarning.value = [];
+    dialogTicket.value = convertSplitTripToCSVRecord(trip);
+    showTicketDialog.value = true;
 
-    trip.orderNo = newOrderNo.trim();
-    const idx = existingTrips.value.findIndex(
-        t => (trip.id && t.id === trip.id) || (t.ticketNo && t.ticketNo === trip.ticketNo) || t.stt === trip.stt
-    );
-    if (idx !== -1) {
-        existingTrips.value[idx] = { ...trip };
-    }
-
-    const ok = await AllocatorService.updateTripOrderNo(
-        { id: trip.id, ticketNo: trip.ticketNo, stt: trip.stt },
-        trip.orderNo
-    );
-    if (ok) {
-        await dbContext.set('allocator_history_trips', existingTrips.value);
-        addToast('Cập nhật mã lệnh thành công!', 'success');
-    } else {
-        addToast('Lỗi khi cập nhật mã lệnh trên máy chủ!', 'error');
+    // Kiểm tra nền xem phiếu có thuộc sà lan đã khóa trong Báo cáo lô hàng hay không
+    if (trip.ticketNo) {
+        WeighbridgeService.findLockedBargesForTicket(trip.ticketNo)
+            .then(names => {
+                if (editingHistoryTrip.value?.ticketNo === trip.ticketNo) {
+                    lockedBargeWarning.value = names;
+                }
+            })
+            .catch(() => {});
     }
 }
 
@@ -1576,11 +1714,16 @@ async function deleteHistoryTrip(trip: SplitTrip) {
         addToast('Bạn không có quyền thực hiện thao tác này!', 'error');
         return;
     }
+    const lockedNames = trip.ticketNo ? await WeighbridgeService.findLockedBargesForTicket(trip.ticketNo) : [];
+    const lockedNote =
+        lockedNames.length > 0
+            ? `\n\n⚠️ CẢNH BÁO: Phiếu này đang thuộc sà lan ĐÃ KHÓA (${lockedNames.join(', ')}).`
+            : '';
     const proceed = await showConfirm({
         title: 'Xóa bản ghi lịch sử',
-        message: `Bạn có chắc chắn muốn xóa xe "${trip.plateNumber}" khỏi Sổ theo dõi?`,
+        message: `Bạn có chắc chắn muốn xóa phiếu "${trip.ticketNo || trip.plateNumber}" khỏi Sổ theo dõi?\n(Đồng thời sẽ tự động gỡ phiếu tương ứng ở Báo cáo tồn kho, Báo cáo lô hàng và Bãi Container)${lockedNote}`,
         type: 'danger',
-        okText: 'Xóa',
+        okText: 'Xóa & Đồng bộ',
         cancelText: 'Hủy'
     });
     if (!proceed) return;
@@ -1591,7 +1734,30 @@ async function deleteHistoryTrip(trip: SplitTrip) {
             t => (trip.id ? t.id !== trip.id : true) && (!t.ticketNo || t.ticketNo !== trip.ticketNo) && t.stt !== trip.stt
         );
         await dbContext.set('allocator_history_trips', existingTrips.value);
-        addToast('Đã xóa bản ghi khỏi Sổ theo dõi!', 'success');
+        syncChannel.postMessage({ type: 'history' });
+
+        const prevCsvRec = convertSplitTripToCSVRecord(trip);
+        const [{ whSynced, contSynced }, shipRes] = await Promise.all([
+            syncSingleTicketToInventoryAndContainers(prevCsvRec, null),
+            WeighbridgeService.syncScaleTicketChange(
+                { ticketNo: trip.ticketNo, plateNumber: trip.plateNumber, orderNo: trip.orderNo },
+                null
+            )
+        ]);
+        const syncNotes: string[] = [];
+        if (whSynced) syncNotes.push('Tồn kho');
+        if (shipRes.deleted > 0) {
+            syncNotes.push('Báo cáo lô hàng');
+            syncChannel.postMessage({ type: 'weighbridge_updated' });
+        }
+        if (contSynced) syncNotes.push('Bãi Cont');
+
+        const suffix = syncNotes.length > 0 ? ` (đã gỡ khỏi ${syncNotes.join(', ')})` : '';
+        addToast(`Đã xóa bản ghi khỏi Sổ theo dõi!${suffix}`, 'success');
+        await LogService.logAction(
+            'Xóa Sổ Theo Dõi',
+            `Xóa phiếu ${trip.ticketNo || trip.plateNumber}${suffix}`
+        );
     } else {
         addToast('Lỗi khi xóa bản ghi trên máy chủ!', 'error');
     }
@@ -2837,7 +3003,7 @@ async function exportHistoryTrips() {
                                                 type="button"
                                                 @click="editHistoryTripOrderNo(trip)"
                                                 class="size-8 rounded-full bg-primary/5 hover:bg-primary/10 text-primary flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-                                                title="Sửa Mã lệnh"
+                                                title="Sửa phiếu cân & đồng bộ báo cáo"
                                             >
                                                 <span class="material-symbols-outlined text-xs">edit</span>
                                             </button>
@@ -3128,21 +3294,45 @@ async function exportHistoryTrips() {
                                     class="px-3.5 py-2.5 rounded-2xl bg-[#f1f5f9] border border-transparent focus:border-primary/30 focus:bg-white text-xs font-semibold focus:outline-none"
                                 />
                             </div>
+
+                            <!-- Tùy chọn đồng bộ 3 chiều khi sửa trong Sổ theo dõi -->
+                            <div v-if="editingHistoryTrip" class="col-span-2 flex flex-col gap-2 pt-1">
+                                <label class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-primary/5 border border-primary/15 cursor-pointer select-none">
+                                    <input
+                                        v-model="syncHistoryEditToReports"
+                                        type="checkbox"
+                                        class="size-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                                    />
+                                    <span class="text-xs font-bold text-[#1e293b]">
+                                        Tự động đồng bộ thay đổi sang các báo cáo liên quan (Tồn kho, Báo cáo lô hàng, Bãi Container)
+                                    </span>
+                                </label>
+                                <div
+                                    v-if="lockedBargeWarning.length > 0 && syncHistoryEditToReports"
+                                    class="flex items-start gap-2 px-3.5 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
+                                >
+                                    <span class="material-symbols-outlined text-base shrink-0 text-rose-600">warning</span>
+                                    <span>
+                                        Phiếu này đang thuộc sà lan <strong>ĐÃ KHÓA</strong> ({{ lockedBargeWarning.join(', ') }}). Khi lưu sẽ cập nhật trực tiếp số liệu trong Báo cáo lô hàng.
+                                    </span>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <div class="px-5 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
                         <button
                             type="button"
-                            @click="showTicketDialog = false"
+                            @click="showTicketDialog = false; editingHistoryTrip = null; lockedBargeWarning = []"
                             class="px-4 py-2 bg-white border border-primary/10 hover:border-primary text-primary font-bold rounded-2xl text-xs transition-all cursor-pointer"
                         >
                             Hủy
                         </button>
                         <button
                             type="button"
+                            :disabled="savingTicket"
                             @click="saveTicket"
-                            class="px-5 py-2 bg-primary text-white font-bold rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none text-xs transition-all cursor-pointer"
+                            class="px-5 py-2 bg-primary text-white font-bold rounded-full shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none text-xs transition-all cursor-pointer disabled:opacity-50"
                         >
                             Lưu phiếu cân
                         </button>

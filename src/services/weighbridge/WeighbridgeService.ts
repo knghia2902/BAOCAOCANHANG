@@ -1971,5 +1971,165 @@ export const WeighbridgeService = {
             console.warn('Supabase offline, cleared trucks locally:', e);
             return true;
         }
+    },
+
+    /**
+     * Kiểm tra xem số phiếu cân có đang nằm trong sà lan nào bị khóa (locked) ở Báo cáo lô hàng không
+     */
+    async findLockedBargesForTicket(ticketNo?: string): Promise<string[]> {
+        const cleanTicket = String(ticketNo || '').trim();
+        if (!cleanTicket) return [];
+        try {
+            const { data, error } = await supabase
+                .from('weighbridge_trucks')
+                .select('barge_id')
+                .eq('ticket_no', cleanTicket);
+            if (error || !data || data.length === 0) return [];
+
+            const bargeIdSet = new Set<number>(data.map((r: any) => Number(r.barge_id)).filter(Boolean));
+            if (bargeIdSet.size === 0) return [];
+
+            const vessels = await this.getVessels();
+            const lockedNames: string[] = [];
+            for (const v of vessels) {
+                for (const b of v.barges || []) {
+                    if (bargeIdSet.has(Number(b.id)) && b.config?.locked) {
+                        lockedNames.push(`${b.name}${v.name ? ` (${v.name})` : ''}`);
+                    }
+                }
+            }
+            return lockedNames;
+        } catch {
+            return [];
+        }
+    },
+
+    /**
+     * Đồng bộ thay đổi (Sửa / Xóa) một phiếu cân từ Sổ theo dõi sang Báo cáo lô hàng (weighbridge_trucks)
+     */
+    async syncScaleTicketChange(
+        previous: { ticketNo?: string; plateNumber?: string; orderNo?: string } | null,
+        next: {
+            ticketNo?: string;
+            plateNumber?: string;
+            orderNo?: string;
+            weight1?: number;
+            weight2?: number;
+            weightNet?: number;
+            dateIn?: string;
+            dateOut?: string;
+            note?: string;
+            bargeName?: string;
+        } | null
+    ): Promise<{ updated: number; moved: number; deleted: number }> {
+        const result = { updated: 0, moved: 0, deleted: 0 };
+        const lookupTicketNos = Array.from(
+            new Set(
+                [previous?.ticketNo, next?.ticketNo]
+                    .map(s => String(s || '').trim())
+                    .filter(Boolean)
+            )
+        );
+        if (lookupTicketNos.length === 0) return result;
+
+        try {
+            const { data: matchedRows, error } = await supabase
+                .from('weighbridge_trucks')
+                .select('*')
+                .in('ticket_no', lookupTicketNos);
+
+            if (error) {
+                console.warn('syncScaleTicketChange query failed:', error.message);
+                return result;
+            }
+
+            const existingRows = Array.isArray(matchedRows) ? matchedRows : [];
+
+            // Case 1: Delete from Báo cáo lô hàng
+            if (!next) {
+                for (const row of existingRows) {
+                    const ok = await this.deleteTruck(Number(row.id));
+                    if (ok) result.deleted++;
+                }
+                return result;
+            }
+
+            // Resolve target barge by next.orderNo (if provided)
+            const normalizeOrder = (val?: string) => String(val || '').trim().toUpperCase();
+            const nextOrderNorm = normalizeOrder(next.orderNo);
+            const prevOrderNorm = normalizeOrder(previous?.orderNo);
+            const vessels = await this.getVessels();
+
+            let targetBargeId: number | null = null;
+            if (nextOrderNorm) {
+                outer: for (const v of vessels) {
+                    for (const b of v.barges || []) {
+                        const bOrder = normalizeOrder(b.order_no || b.config?.orderNo);
+                        if (bOrder && bOrder === nextOrderNorm) {
+                            targetBargeId = Number(b.id);
+                            break outer;
+                        }
+                    }
+                }
+            }
+
+            // Case 2: Update existing truck row(s)
+            if (existingRows.length > 0) {
+                for (const row of existingRows) {
+                    const oldBargeId = Number(row.barge_id);
+                    const orderChanged = nextOrderNorm !== prevOrderNorm;
+                    const destBargeId = orderChanged && targetBargeId ? targetBargeId : oldBargeId;
+
+                    const updatedTruck = {
+                        id: Number(row.id),
+                        ticketNo: String(next.ticketNo || row.ticket_no || '').trim(),
+                        plateNumber: String(next.plateNumber || row.plate_number || '').trim(),
+                        driver: row.driver || '',
+                        weight1: next.weight1 != null ? Number(next.weight1) : Number(row.weight_1 || 0),
+                        weight2: next.weight2 != null ? Number(next.weight2) : Number(row.weight_2 || 0),
+                        weightNet: next.weightNet != null ? Number(next.weightNet) : Number(row.weight_net || 0),
+                        dateIn: next.dateIn || row.date_in || null,
+                        dateOut: next.dateOut || row.date_out || null,
+                        note: next.note != null ? next.note : (row.note || '')
+                    };
+
+                    if (destBargeId !== oldBargeId) {
+                        // Move truck to new barge: remove from old barge cache & upsert with new barge_id
+                        const oldLocal = (await dbContext.get<Truck[]>(`wb_trucks_${oldBargeId}`)) || [];
+                        await dbContext.set(
+                            `wb_trucks_${oldBargeId}`,
+                            oldLocal.filter(t => t.id !== updatedTruck.id)
+                        );
+                        invalidateTrucksCache(oldBargeId);
+                        await this.saveSingleTruck(destBargeId, updatedTruck);
+                        result.moved++;
+                    } else {
+                        await this.saveSingleTruck(oldBargeId, updatedTruck);
+                        result.updated++;
+                    }
+                }
+            } else if (targetBargeId) {
+                // Case 3: Ticket was not yet in Báo cáo lô hàng, but user added a valid Mã lệnh
+                const newTruck = {
+                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    ticketNo: String(next.ticketNo || '').trim(),
+                    plateNumber: String(next.plateNumber || '').trim(),
+                    driver: '',
+                    weight1: Number(next.weight1 || 0),
+                    weight2: Number(next.weight2 || 0),
+                    weightNet: Number(next.weightNet || 0),
+                    dateIn: next.dateIn || null,
+                    dateOut: next.dateOut || null,
+                    note: next.note || ''
+                };
+                await this.saveSingleTruck(targetBargeId, newTruck);
+                result.moved++;
+            }
+
+            return result;
+        } catch (err) {
+            console.warn('syncScaleTicketChange error:', err);
+            return result;
+        }
     }
 };
