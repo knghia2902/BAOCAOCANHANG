@@ -121,36 +121,36 @@ const docsData = ref<ToolDoc[]>([
         title: '2. Nạp dữ liệu cân xe',
         icon: 'balance',
         badge: 'Bước 2',
-        description: 'Hướng dẫn chọn nguồn tàu và nạp các tệp Excel xuất từ phần mềm trạm cân (File 1 Nhập kho/nhập thẳng và File 2 Xuất kho/xuất thẳng sà lan).',
+        description: 'Hướng dẫn nạp tệp phiếu cân (.csv / .xlsx) từ trạm cân, tự động phân loại Đầu cân 1 (26A) & Đầu cân 2 (26B), lưu vào Sổ theo dõi và đồng bộ sang các báo cáo liên quan.',
         tasks: [
             {
                 taskName: 'Quy trình nạp dữ liệu cân theo ca',
                 icon: 'upload_file',
-                description: 'Nạp danh sách lượt xe cân tự động từ tệp Excel vào cơ sở dữ liệu hệ thống.',
+                description: 'Nạp danh sách lượt xe cân tự động từ tệp trạm cân (.csv / .xlsx) vào hệ thống và đồng bộ sang các báo cáo.',
                 steps: [
                     {
-                        title: 'Chọn Tàu mẹ & Đợt làm hàng',
-                        icon: 'filter_list',
-                        description: 'Tại mục "Dữ liệu cân ⚖️" trên cây thư mục Workspace, mở hộp chọn nguồn tàu và nhấp chọn đúng Tàu mẹ đang làm việc đã được tạo ở Bước 1.'
-                    },
-                    {
-                        title: 'Chuẩn bị tệp Excel xuất từ phần mềm trạm cân',
+                        title: 'Mở Dữ liệu cân & chuẩn bị tệp trạm cân (.csv / .xlsx)',
                         icon: 'file_open',
-                        description: 'Xuất tệp báo cáo chi tiết lượt cân từ trạm cân ra định dạng Excel (.xlsx hoặc .xls). Đảm bảo tệp chứa đầy đủ các cột: Số phiếu, Biển số xe, Khối lượng tổng (Gross), Khối lượng bì (Tare), Khối lượng hàng (Net), Ngày giờ cân.'
+                        description: 'Chọn mục "Dữ liệu cân ⚖️" trên Sidebar Workspace (mặc định mở sẵn tab "2. Sổ theo dõi"). Xuất tệp chi tiết lượt cân từ phần mềm trạm cân ra định dạng .csv hoặc .xlsx gồm các cột: Số phiếu, Mã lệnh, Biển số xe, Khách hàng, Loại hàng, TL1, TL2, KL hàng (Net), Thời gian vào/ra, Sà lan/Kho, Tài xế và Ghi chú.'
                     },
                     {
-                        title: 'Nạp File 1 (Nhập kho & Nhập thẳng)',
-                        icon: 'input',
-                        description: 'Nhấn vào khu vực "File 1: Nhập kho & Nhập thẳng", chọn tệp Excel tương ứng. Hệ thống sẽ quét từng dòng, tự động nhận diện mã kho (Kho 1, Kho 2, Kho 3, Kho 4) hoặc các chuyến xá thẳng.',
+                        title: 'Nhấn nút "Import" để nạp dữ liệu (chọn 1 hoặc nhiều tệp)',
+                        icon: 'upload_file',
+                        description: 'Nhấn nút "Import" (nằm ngay cạnh nút "Xuất" trên thanh công cụ) và chọn tệp của Đầu cân 1 (26A — Nhập kho / Nhập thẳng) hoặc Đầu cân 2 (26B — Xuất kho / Xuất thẳng), có thể chọn gộp nhiều tệp cùng lúc.',
                         noteType: 'info',
-                        noteText: 'Hệ thống có cơ chế tự động loại trừ các chuyến cân trùng lặp và chuẩn hóa biển số xe đầu kéo / rơ-moóc.'
+                        noteText: 'Hệ thống tự động nhận diện Đầu cân 1 (26A) và Đầu cân 2 (26B), tự điền Mã lệnh còn thiếu theo sà lan đang mở, loại bỏ phiếu trùng lặp và đồng bộ trực tiếp sang Báo cáo tồn kho & Bãi Container.'
                     },
                     {
-                        title: 'Nạp File 2 (Xuất kho & Xuất thẳng sà lan)',
-                        icon: 'output',
-                        description: 'Nhấn nạp "File 2: Xuất kho & Xuất thẳng sà lan". Hệ thống sẽ tự động so khớp tên sà lan và mã lệnh trên phiếu cân với danh sách sà lan của tàu mẹ đã cấu hình.',
+                        title: 'Kiểm tra tại "1. Phiếu cân" và bấm "Lưu vào Sổ theo dõi"',
+                        icon: 'fact_check',
+                        description: 'Rà soát nhanh danh sách lượt xe, Mã lệnh và khối lượng vừa nạp ở tab "1. Phiếu cân" (có thể bấm nút Sửa để điều chỉnh ngay nếu cần). Khi số liệu đã chính xác, nhấn "Lưu vào Sổ theo dõi" để lưu chính thức sang tab "2. Sổ theo dõi" và làm sạch tab 1.'
+                    },
+                    {
+                        title: 'Sửa dữ liệu trong Sổ theo dõi & Đồng bộ sang Báo cáo lô hàng',
+                        icon: 'sync',
+                        description: 'Nếu khách hàng báo cần điều chỉnh sau khi đã lưu, bấm nút Sửa trực tiếp ngay trên dòng phiếu trong tab "2. Sổ theo dõi" — hệ thống sẽ tự động đồng bộ thay đổi sang Báo cáo tồn kho, Báo cáo lô hàng và Bãi Container (có cảnh báo nếu phiếu thuộc sà lan đã khóa).',
                         noteType: 'success',
-                        noteText: 'Sau khi nạp xong, bảng dữ liệu cân sẽ hiển thị tổng số xe và tổng khối lượng đã nạp. Kiểm tra nhanh số lượng lượt xe trước khi chuyển qua bước đối soát.'
+                        noteText: 'Khi chuyển sang Báo cáo lô hàng, chỉ cần mở sà lan tương ứng và nhấn nút "Đồng bộ" — hệ thống sẽ tự động kéo đầy đủ toàn bộ các chuyến xe theo Mã lệnh từ cả Tab 1 và Tab 2 (Sổ theo dõi).'
                     }
                 ]
             }
