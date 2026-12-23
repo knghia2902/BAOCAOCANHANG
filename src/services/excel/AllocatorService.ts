@@ -21,6 +21,7 @@ export interface AllocatorTripRow {
     date1_obj?: string | null;
     date2_obj?: string | null;
     notes?: string;
+    driver_name?: string;
     is_recovered?: boolean;
     file_source?: string | null;
     created_at?: string;
@@ -40,6 +41,7 @@ export interface AllocatorTripItem {
     cargoType: string;
     weightTons: number;
     notes: string;
+    driverName?: string;
     isNew?: boolean;
     customer: string;
     weight1: number;
@@ -65,6 +67,7 @@ export class AllocatorService {
 
     /** Cờ ghi nhớ khi bảng chưa có cột file_source (chưa chạy migration 20261108) */
     private static fileSourceColumnMissing = false;
+    private static driverNameColumnMissing = false;
     private static scaleHeadSynced = false;
 
     public static invalidateCache() {
@@ -141,6 +144,7 @@ export class AllocatorService {
             date1Obj: isNaN(d1.getTime()) ? new Date() : d1,
             date2Obj: isNaN(d2.getTime()) ? new Date() : d2,
             notes: row.notes || '',
+            driverName: row.driver_name || '',
             isRecovered: !!row.is_recovered,
             fileSource:
                 detectedByTicket ||
@@ -194,6 +198,7 @@ export class AllocatorService {
             date1_obj: date1Iso,
             date2_obj: date2Iso,
             notes: String(trip.notes || ''),
+            driver_name: String(trip.driverName || trip.driver || '').trim(),
             is_recovered: !!trip.isRecovered
         };
         const resolvedSource =
@@ -228,6 +233,12 @@ export class AllocatorService {
     private static isMissingFileSourceColumn(error: any): boolean {
         const msg = String(error?.message || '');
         return msg.includes('file_source') && (error?.code === 'PGRST204' || msg.includes('column'));
+    }
+
+    /** Lỗi PostgREST khi bảng chưa có cột driver_name */
+    private static isMissingDriverNameColumn(error: any): boolean {
+        const msg = String(error?.message || '');
+        return msg.includes('driver_name') && (error?.code === 'PGRST204' || msg.includes('column'));
     }
 
     /**
@@ -401,10 +412,14 @@ export class AllocatorService {
         const pageSize = 1000;
 
         while (true) {
-            const { data, error } = await supabase
+            const baseQuery: any = supabase
                 .from(AllocatorService.TABLE_NAME)
-                .select('*')
-                .eq('order_no', cleanOrder)
+                .select('*');
+            const filteredQuery =
+                typeof baseQuery.ilike === 'function'
+                    ? baseQuery.ilike('order_no', cleanOrder)
+                    : baseQuery.eq('order_no', cleanOrder);
+            const { data, error } = await filteredQuery
                 .order('date1_obj', { ascending: true })
                 .range(from, from + pageSize - 1);
 
@@ -472,12 +487,19 @@ export class AllocatorService {
     static async insertTrips(trips: any[]): Promise<{ count: number; data?: AllocatorTripItem[]; error: any }> {
         if (!trips || trips.length === 0) return { count: 0, data: [], error: null };
 
-        const stripFileSource = (r: Partial<AllocatorTripRow>) => {
-            const { file_source: _ignored, ...rest } = r;
-            return rest;
+        const stripOptionalColumns = (r: Partial<AllocatorTripRow>) => {
+            let next = { ...r };
+            if (AllocatorService.fileSourceColumnMissing) {
+                const { file_source: _f, ...rest } = next;
+                next = rest;
+            }
+            if (AllocatorService.driverNameColumnMissing) {
+                const { driver_name: _d, ...rest } = next;
+                next = rest;
+            }
+            return next;
         };
-        let rows = trips.map(t => this.tripToRow(t));
-        if (AllocatorService.fileSourceColumnMissing) rows = rows.map(stripFileSource);
+        let rows = trips.map(t => stripOptionalColumns(this.tripToRow(t)));
         const CHUNK_SIZE = 500;
         let insertedCount = 0;
         const insertedRows: AllocatorTripRow[] = [];
@@ -489,13 +511,27 @@ export class AllocatorService {
                 .insert(chunk)
                 .select('*');
 
-            // Fallback: bảng chưa có cột file_source -> bỏ cột và chèn lại (phân loại sẽ dựa theo Xuất/Nhập)
-            if (error && this.isMissingFileSourceColumn(error)) {
-                console.warn(
-                    `[AllocatorService] Bảng '${AllocatorService.TABLE_NAME}' chưa có cột file_source. Vui lòng chạy migration 'database/migrations/20261108_add_file_source_to_weighbridge_tracking.sql'.`
-                );
-                AllocatorService.fileSourceColumnMissing = true;
-                rows = rows.map(stripFileSource);
+            // Fallback: bảng chưa có cột file_source hoặc driver_name -> bỏ cột thiếu và chèn lại
+            let retries = 0;
+            while (error && retries < 2) {
+                let changed = false;
+                if (this.isMissingFileSourceColumn(error)) {
+                    console.warn(
+                        `[AllocatorService] Bảng '${AllocatorService.TABLE_NAME}' chưa có cột file_source. Vui lòng chạy migration 'database/migrations/20261108_add_file_source_to_weighbridge_tracking.sql'.`
+                    );
+                    AllocatorService.fileSourceColumnMissing = true;
+                    changed = true;
+                }
+                if (this.isMissingDriverNameColumn(error)) {
+                    console.warn(
+                        `[AllocatorService] Bảng '${AllocatorService.TABLE_NAME}' chưa có cột driver_name. Vui lòng chạy migration 'database/migrations/20261223_add_driver_name_to_weighbridge_tracking.sql'.`
+                    );
+                    AllocatorService.driverNameColumnMissing = true;
+                    changed = true;
+                }
+                if (!changed) break;
+                retries++;
+                rows = rows.map(stripOptionalColumns);
                 chunk = rows.slice(i, i + CHUNK_SIZE);
                 ({ data, error } = await supabase
                     .from(AllocatorService.TABLE_NAME)
@@ -533,11 +569,19 @@ export class AllocatorService {
         identifier: { id?: number; ticketNo?: string; stt?: number },
         trip: any
     ): Promise<boolean> {
-        let row = this.tripToRow(trip);
-        if (AllocatorService.fileSourceColumnMissing) {
-            const { file_source: _ignored, ...rest } = row;
-            row = rest;
-        }
+        const stripOptional = (payload: Partial<AllocatorTripRow>) => {
+            let next = { ...payload };
+            if (AllocatorService.fileSourceColumnMissing) {
+                const { file_source: _f, ...rest } = next;
+                next = rest;
+            }
+            if (AllocatorService.driverNameColumnMissing) {
+                const { driver_name: _d, ...rest } = next;
+                next = rest;
+            }
+            return next;
+        };
+        let row = stripOptional(this.tripToRow(trip));
 
         const buildQuery = (payload: Partial<AllocatorTripRow>) => {
             let q = supabase.from(AllocatorService.TABLE_NAME).update(payload);
@@ -557,12 +601,23 @@ export class AllocatorService {
         if (!q1) return false;
 
         let { error } = await q1;
-        if (error && this.isMissingFileSourceColumn(error)) {
-            AllocatorService.fileSourceColumnMissing = true;
-            const { file_source: _ignored, ...rest } = row;
-            const q2 = buildQuery(rest);
-            if (!q2) return false;
-            ({ error } = await q2);
+        let retries = 0;
+        while (error && retries < 2) {
+            let changed = false;
+            if (this.isMissingFileSourceColumn(error)) {
+                AllocatorService.fileSourceColumnMissing = true;
+                changed = true;
+            }
+            if (this.isMissingDriverNameColumn(error)) {
+                AllocatorService.driverNameColumnMissing = true;
+                changed = true;
+            }
+            if (!changed) break;
+            retries++;
+            row = stripOptional(row);
+            const qRetry = buildQuery(row);
+            if (!qRetry) return false;
+            ({ error } = await qRetry);
         }
 
         if (error) {

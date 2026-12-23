@@ -76,6 +76,7 @@ interface SplitTrip {
     cargoType: string;
     weightTons: number;
     notes: string;
+    driverName?: string;
     customer: string;
     weight1: number;
     weight2: number;
@@ -1291,7 +1292,7 @@ function convertSplitTripToCSVRecord(trip: SplitTrip): CSVRecord {
         direction: String(trip.direction || (head === 'FILE_1' ? 'Nhap' : 'Xuat')).trim(),
         cargoType: String(trip.cargoType || '').trim(),
         bargeName: String(trip.bargeName || '').trim(),
-        driverName: '',
+        driverName: String(trip.driverName || '').trim(),
         notes: String(trip.notes || '').trim(),
         orderNo: String(trip.orderNo || '').trim(),
         fileSource: head
@@ -1434,6 +1435,7 @@ async function saveTicket() {
                 weightTons: Number(((Number(rec.weightNet) || 0) / 1000).toFixed(2)),
                 direction: rec.direction || oldTrip.direction || '',
                 bargeName: (rec.bargeName || '').trim(),
+                driverName: (rec.driverName || '').trim(),
                 notes: (rec.notes || '').trim(),
                 date1Obj: d1,
                 date2Obj: d2,
@@ -1472,6 +1474,7 @@ async function saveTicket() {
                             ticketNo: nextTrip.ticketNo,
                             plateNumber: nextTrip.plateNumber,
                             orderNo: nextTrip.orderNo,
+                            driver: nextTrip.driverName,
                             weight1: nextTrip.weight1,
                             weight2: nextTrip.weight2,
                             weightNet: nextTrip.weightNet,
@@ -1628,6 +1631,7 @@ async function saveSourceTicketsToHistory() {
                 cargoType: rec.cargoType || '',
                 weightTons: Number((rec.weightNet / 1000).toFixed(2)),
                 notes: rec.notes || '',
+                driverName: rec.driverName || '',
                 customer: rec.customer || '',
                 weight1: Number(rec.weight1) || 0,
                 weight2: Number(rec.weight2) || 0,

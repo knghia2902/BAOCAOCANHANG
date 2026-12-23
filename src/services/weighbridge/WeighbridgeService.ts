@@ -2013,6 +2013,7 @@ export const WeighbridgeService = {
             ticketNo?: string;
             plateNumber?: string;
             orderNo?: string;
+            driver?: string;
             weight1?: number;
             weight2?: number;
             weightNet?: number;
@@ -2084,7 +2085,7 @@ export const WeighbridgeService = {
                         id: Number(row.id),
                         ticketNo: String(next.ticketNo || row.ticket_no || '').trim(),
                         plateNumber: String(next.plateNumber || row.plate_number || '').trim(),
-                        driver: row.driver || '',
+                        driver: next.driver != null ? next.driver : (row.driver || ''),
                         weight1: next.weight1 != null ? Number(next.weight1) : Number(row.weight_1 || 0),
                         weight2: next.weight2 != null ? Number(next.weight2) : Number(row.weight_2 || 0),
                         weightNet: next.weightNet != null ? Number(next.weightNet) : Number(row.weight_net || 0),
@@ -2114,7 +2115,7 @@ export const WeighbridgeService = {
                     id: Date.now() + Math.floor(Math.random() * 1000),
                     ticketNo: String(next.ticketNo || '').trim(),
                     plateNumber: String(next.plateNumber || '').trim(),
-                    driver: '',
+                    driver: next.driver || '',
                     weight1: Number(next.weight1 || 0),
                     weight2: Number(next.weight2 || 0),
                     weightNet: Number(next.weightNet || 0),
