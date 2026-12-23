@@ -478,6 +478,9 @@ const handleImportExcel = async (e: Event) => {
                 }
             }
 
+            // Tự động bỏ qua dòng ví dụ từ file mẫu (VD) nếu người dùng quên xóa
+            if (/\((VD|M[AẪ]U)\)/i.test(rawPlateText)) return;
+
             const normPlate = normalizePlate(plate);
             if (!normPlate || normPlate === 'SOXE' || normPlate === 'BIENSOXE') return;
 
@@ -503,6 +506,71 @@ const handleImportExcel = async (e: Event) => {
         addToast('Có lỗi xảy ra khi đọc tệp Excel!', 'error');
     } finally {
         target.value = '';
+    }
+};
+
+// Download Excel template (3 columns: Số xe, Số mooc, Nhà xe)
+const handleDownloadTemplate = async () => {
+    try {
+        const ExcelJS = await import('exceljs');
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Danh sách xe');
+
+        worksheet.columns = [
+            { header: 'Số xe', key: 'plateNumber', width: 22 },
+            { header: 'Số mooc', key: 'moocNumber', width: 22 },
+            { header: 'Nhà xe', key: 'carrierName', width: 28 }
+        ];
+
+        const thinBorder = {
+            top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+            left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+            bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+            right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+        };
+
+        const headerRow = worksheet.getRow(1);
+        headerRow.height = 28;
+        headerRow.eachCell((cell) => {
+            cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: 'FF4A78C2' }
+            };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+        });
+
+        // 2 dòng ví dụ minh họa (hệ thống tự bỏ qua dòng có "(VD)" khi import nếu người dùng quên xóa)
+        const sampleRows = [
+            { plateNumber: '61H-16907 (VD)', moocNumber: '61RM-00779', carrierName: 'LQP' },
+            { plateNumber: '60H-47796 (VD)', moocNumber: '', carrierName: 'KHANG QUÂN' }
+        ];
+        sampleRows.forEach((sample) => {
+            const r = worksheet.addRow(sample);
+            r.height = 22;
+            r.eachCell({ includeEmpty: true }, (cell) => {
+                cell.font = { italic: true, color: { argb: 'FF64748B' }, size: 11 };
+                cell.alignment = { vertical: 'middle' };
+                cell.border = thinBorder;
+            });
+        });
+
+        worksheet.views = [{ state: 'frozen', xSplit: 0, ySplit: 1 }];
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Mau_Danh_Sach_Xe.xlsx';
+        a.click();
+        window.URL.revokeObjectURL(url);
+        addToast('Đã tải file Excel mẫu (Mau_Danh_Sach_Xe.xlsx)!', 'success');
+    } catch (err) {
+        console.error(err);
+        addToast('Lỗi khi tạo file Excel mẫu!', 'error');
     }
 };
 
@@ -585,8 +653,18 @@ const handleExportExcel = async () => {
                 
                 <button 
                     v-if="canManageCreate"
+                    @click="handleDownloadTemplate"
+                    class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer"
+                    title="Tải file Excel mẫu (Số xe, Số mooc, Nhà xe)"
+                >
+                    <span class="material-symbols-outlined text-sm font-bold">description</span>
+                    Tải file mẫu
+                </button>
+
+                <button 
+                    v-if="canManageCreate"
                     @click="triggerImport"
-                    class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5"
+                    class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                     <span class="material-symbols-outlined text-sm font-bold">upload_file</span>
                     Nhập Excel
