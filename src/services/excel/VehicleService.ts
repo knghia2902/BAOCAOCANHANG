@@ -52,15 +52,37 @@ export class VehicleService {
                     .order('plate_number', { ascending: true });
 
                 if (!error && data && data.length > 0) {
-                    const list: VehicleRecord[] = data.map((row: any) => ({
-                        id: row.id,
-                        plateNumber: row.plate_number || '',
-                        moocNumber: row.mooc_number || '',
-                        carrierName: row.carrier_name || '',
-                        notes: row.notes || '',
-                        created_at: row.created_at,
-                        updated_at: row.updated_at
-                    }));
+                    const hasAnyCarrierInDb = data.some((row: any) => Boolean(row.carrier_name));
+                    let fallbackCarrierMap: Map<string, string> | null = null;
+                    if (!hasAnyCarrierInDb) {
+                        try {
+                            const localCached = await dbContext.get<VehicleRecord[]>(VehicleService.INDEXED_KEY);
+                            if (Array.isArray(localCached) && localCached.length > 0) {
+                                fallbackCarrierMap = new Map();
+                                for (const item of localCached) {
+                                    if (item.carrierName) {
+                                        fallbackCarrierMap.set(VehicleService.normalizePlate(item.plateNumber), item.carrierName);
+                                    }
+                                }
+                            }
+                        } catch {
+                            // ignore
+                        }
+                    }
+
+                    const list: VehicleRecord[] = data.map((row: any) => {
+                        const plate = row.plate_number || '';
+                        const norm = VehicleService.normalizePlate(plate);
+                        return {
+                            id: row.id,
+                            plateNumber: plate,
+                            moocNumber: row.mooc_number || '',
+                            carrierName: row.carrier_name || fallbackCarrierMap?.get(norm) || '',
+                            notes: row.notes || '',
+                            created_at: row.created_at,
+                            updated_at: row.updated_at
+                        };
+                    });
 
                     if (!isTest) {
                         VehicleService.vehiclesCache = list;
@@ -261,14 +283,16 @@ export class VehicleService {
     /**
      * Bulk upsert vehicles (for Excel import or initial migration)
      */
-    static async bulkUpsertVehicles(vehicles: { plateNumber: string; moocNumber: string; carrierName?: string; notes?: string }[]): Promise<{ count: number; error: any }> {
+    static async bulkUpsertVehicles(
+        vehicles: { plateNumber: string; moocNumber: string; carrierName?: string; notes?: string }[]
+    ): Promise<{ count: number; error: any; carrierColumnMissing?: boolean }> {
         if (!vehicles || vehicles.length === 0) return { count: 0, error: null };
 
         // Deduplicate vehicles by normalized plate number
         const map = new Map<string, { plate_number: string; mooc_number: string; carrier_name: string; notes: string }>();
         for (const v of vehicles) {
             const norm = VehicleService.normalizePlate(v.plateNumber);
-            if (!norm || norm === 'SOXE') continue; // Skip empty or header rows
+            if (!norm || norm === 'SOXE' || norm === 'BIENSOXE') continue; // Skip empty or header rows
             map.set(norm, {
                 plate_number: v.plateNumber.trim().toUpperCase(),
                 mooc_number: v.moocNumber ? v.moocNumber.trim().toUpperCase() : '',
@@ -278,19 +302,31 @@ export class VehicleService {
         }
 
         const rows = Array.from(map.values());
+        if (rows.length === 0) return { count: 0, error: null };
+
         try {
-            const { error } = await supabase
+            let carrierColumnMissing = false;
+            let { error } = await supabase
                 .from(VehicleService.TABLE_NAME)
                 .upsert(rows, { onConflict: 'plate_number' });
 
+            // Retry without carrier_name if DB hasn't run 20261111_add_carrier_name_to_weighbridge_vehicles.sql yet
+            if (error && (error.code === 'PGRST204' || String(error.message || '').includes('carrier_name'))) {
+                carrierColumnMissing = true;
+                const rowsWithoutCarrier = rows.map(({ carrier_name: _ignored, ...rest }) => rest);
+                const retry = await supabase
+                    .from(VehicleService.TABLE_NAME)
+                    .upsert(rowsWithoutCarrier, { onConflict: 'plate_number' });
+                error = retry.error;
+            }
+
             if (!error) {
                 VehicleService.invalidateCache();
-                // Update cache
                 const all = await VehicleService.getVehicles(true);
                 await dbContext.set(VehicleService.INDEXED_KEY, all);
-                return { count: rows.length, error: null };
+                return { count: rows.length, error: null, carrierColumnMissing };
             }
-            return { count: 0, error };
+            return { count: 0, error, carrierColumnMissing };
         } catch (e) {
             return { count: 0, error: e };
         }

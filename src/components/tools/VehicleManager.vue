@@ -170,9 +170,20 @@ async function loadVehiclesFromSupabase() {
 async function saveVehiclesToSupabase() {
     syncStatus.value = 'saving';
     try {
-        const { error } = await VehicleService.bulkUpsertVehicles(vehicles.value);
+        const { error, carrierColumnMissing } = await VehicleService.bulkUpsertVehicles(vehicles.value);
         if (error) {
-            // Fallback to content.settings via SettingsService if table not created
+            console.warn('VehicleService.bulkUpsertVehicles error:', error);
+            // Fallback to content.settings via SettingsService if table error
+            const fbOk = await SettingsService.updateSettings({
+                allocator_vehicles: vehicles.value
+            });
+            if (!fbOk) {
+                syncStatus.value = 'error';
+                addToast(`Lỗi lưu danh sách xe lên Database: ${error?.message || error}`, 'error');
+                return;
+            }
+        } else if (carrierColumnMissing) {
+            // Preserve carrierName in settings fallback until carrier_name migration is applied
             await SettingsService.updateSettings({
                 allocator_vehicles: vehicles.value
             });
@@ -284,18 +295,21 @@ const handleSubmit = async () => {
     await saveVehicles();
 };
 
-// Start edit
-const startEdit = (index: number) => {
+// Start edit (accept Vehicle object so search filtering never edits the wrong row)
+const startEdit = (vehicle: Vehicle) => {
     if (!canManageUpdate.value) {
         addToast('Bạn không có quyền chỉnh sửa thông tin xe!', 'error');
         return;
     }
-    const v = vehicles.value[index];
-    if (v) {
+    const realIndex = vehicles.value.findIndex(
+        item => normalizePlate(item.plateNumber) === normalizePlate(vehicle.plateNumber)
+    );
+    if (realIndex !== -1) {
+        const v = vehicles.value[realIndex]!;
         plateInput.value = v.plateNumber;
         moocInput.value = v.moocNumber;
         carrierInput.value = v.carrierName || '';
-        editingIndex.value = index;
+        editingIndex.value = realIndex;
     }
 };
 
@@ -307,12 +321,16 @@ const cancelEdit = () => {
     editingIndex.value = null;
 };
 
-// Delete vehicle
-const deleteVehicle = async (index: number) => {
+// Delete vehicle (accept Vehicle object so search filtering never deletes the wrong row)
+const deleteVehicle = async (vehicle: Vehicle) => {
     if (!canManageDelete.value) {
         addToast('Bạn không có quyền thực hiện thao tác này!', 'error');
         return;
     }
+    const index = vehicles.value.findIndex(
+        item => normalizePlate(item.plateNumber) === normalizePlate(vehicle.plateNumber)
+    );
+    if (index === -1) return;
     const v = vehicles.value[index];
     if (!v) return;
     const confirm = await showConfirm({
@@ -392,34 +410,88 @@ const handleImportExcel = async (e: Event) => {
             return;
         }
 
+        const cellToText = (val: any): string => {
+            if (val == null) return '';
+            if (typeof val === 'object') {
+                if (Array.isArray(val.richText)) {
+                    return val.richText.map((r: any) => r.text || '').join('').trim();
+                }
+                if (val.result != null) return String(val.result).trim();
+                if (val.text != null) return String(val.text).trim();
+                return '';
+            }
+            return String(val).trim();
+        };
+
+        const stripAccents = (s: string) =>
+            s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase();
+
+        // Auto-detect header row & column indices (handles files with or without leading STT column)
+        let headerRowNum = 1;
+        let plateCol = 1;
+        let moocCol = 2;
+        let carrierCol = 3;
+
+        for (let r = 1; r <= Math.min(5, worksheet.rowCount); r++) {
+            const row = worksheet.getRow(r);
+            let foundPlate = -1;
+            let foundMooc = -1;
+            let foundCarrier = -1;
+            for (let c = 1; c <= Math.min(10, row.cellCount || 6); c++) {
+                const h = stripAccents(cellToText(row.getCell(c).value));
+                if (!h) continue;
+                if (foundPlate === -1 && (h.includes('SO XE') || h.includes('BIEN SO') || h.includes('DAU KEO') || h.includes('PLATE') || h.includes('TRUCK'))) {
+                    foundPlate = c;
+                } else if (foundMooc === -1 && (h.includes('MOOC') || h.includes('MOÓC') || h.includes('TRAILER'))) {
+                    foundMooc = c;
+                } else if (foundCarrier === -1 && (h.includes('NHA XE') || h.includes('VAN TAI') || h.includes('CARRIER'))) {
+                    foundCarrier = c;
+                }
+            }
+            if (foundPlate !== -1) {
+                headerRowNum = r;
+                plateCol = foundPlate;
+                moocCol = foundMooc !== -1 ? foundMooc : plateCol + 1;
+                carrierCol = foundCarrier !== -1 ? foundCarrier : moocCol + 1;
+                break;
+            }
+        }
+
         let importedCount = 0;
         let updatedCount = 0;
 
         worksheet.eachRow((row, rowNumber) => {
-            if (rowNumber === 1) return; // Bỏ qua tiêu đề
-            const cell1 = row.getCell(1).value;
-            const cell2 = row.getCell(2).value;
-            const cell3 = row.getCell(3).value;
+            if (rowNumber <= headerRowNum) return; // Bỏ qua tiêu đề
+            const rawPlateText = cellToText(row.getCell(plateCol).value).toUpperCase();
+            if (!rawPlateText) return;
 
-            if (cell1) {
-                const plate = String(cell1).trim().toUpperCase();
-                const mooc = cell2 ? String(cell2).trim().toUpperCase() : '';
-                const carrier = cell3 ? String(cell3).trim().toUpperCase() : '';
+            let plate = rawPlateText;
+            let mooc = cellToText(row.getCell(moocCol).value).toUpperCase();
+            const carrier = cellToText(row.getCell(carrierCol).value).toUpperCase();
 
-                if (plate) {
-                    const existingIdx = vehicles.value.findIndex(v => normalizePlate(v.plateNumber) === normalizePlate(plate));
-                    if (existingIdx !== -1) {
-                        const existingVehicle = vehicles.value[existingIdx];
-                        if (existingVehicle) {
-                            if (mooc) existingVehicle.moocNumber = mooc;
-                            if (carrier) existingVehicle.carrierName = carrier;
-                            updatedCount++;
-                        }
-                    } else {
-                        vehicles.value.push({ plateNumber: plate, moocNumber: mooc, carrierName: carrier });
-                        importedCount++;
-                    }
+            // Tự động tách biển gộp dạng "61H-16907/61RM-00779" thành Đầu kéo + Số mooc
+            if (plate.includes('/')) {
+                const parts = plate.split('/').map(s => s.trim()).filter(Boolean);
+                if (parts.length >= 2) {
+                    plate = parts[0]!;
+                    if (!mooc) mooc = parts[1]!;
                 }
+            }
+
+            const normPlate = normalizePlate(plate);
+            if (!normPlate || normPlate === 'SOXE' || normPlate === 'BIENSOXE') return;
+
+            const existingIdx = vehicles.value.findIndex(v => normalizePlate(v.plateNumber) === normPlate);
+            if (existingIdx !== -1) {
+                const existingVehicle = vehicles.value[existingIdx];
+                if (existingVehicle) {
+                    if (mooc) existingVehicle.moocNumber = mooc;
+                    if (carrier) existingVehicle.carrierName = carrier;
+                    updatedCount++;
+                }
+            } else {
+                vehicles.value.push({ plateNumber: plate, moocNumber: mooc, carrierName: carrier });
+                importedCount++;
             }
         });
 
@@ -652,14 +724,14 @@ const handleExportExcel = async () => {
                                     <td v-if="canManageUpdate || canManageDelete" class="px-4 py-3 text-center">
                                         <div class="flex items-center justify-center gap-1.5">
                                             <button v-if="canManageUpdate"
-                                                @click="startEdit(index)"
+                                                @click="startEdit(v)"
                                                 class="size-8 rounded-full bg-primary/5 hover:bg-primary/10 text-primary flex items-center justify-center transition-all active:scale-95"
                                                 title="Sửa thông tin"
                                             >
                                                 <span class="material-symbols-outlined text-[12px]">edit</span>
                                             </button>
                                             <button v-if="canManageDelete"
-                                                @click="deleteVehicle(index)"
+                                                @click="deleteVehicle(v)"
                                                 class="size-8 rounded-full bg-red-50 hover:bg-red-100 text-red-500 flex items-center justify-center transition-all active:scale-95"
                                                 title="Xóa xe"
                                             >
