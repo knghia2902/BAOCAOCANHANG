@@ -3638,6 +3638,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <th class="py-2.5 px-2 border-r border-slate-300">Salan</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Nơi nhận</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Tàu</th>
+                            <th class="py-2.5 px-2 border-r border-slate-300">Nhà xe</th>
                             <th class="py-2.5 px-2 border-r border-slate-300">Loại hàng</th>
                             <th class="py-2.5 px-2 text-center w-20">Thao tác</th>
                         </tr>
@@ -3699,6 +3700,15 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             </td>
                             <td class="py-2 px-2">
                                 <input
+                                    v-model="t.carrierName"
+                                    type="text"
+                                    placeholder="-"
+                                    @change="handleUpdateTicketField(t)"
+                                    class="w-24 px-1.5 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white text-xs font-bold outline-none"
+                                />
+                            </td>
+                            <td class="py-2 px-2">
+                                <input
                                     v-model="t.cargoType"
                                     type="text"
                                     placeholder="Loại hàng..."
@@ -3741,7 +3751,7 @@ async function handleDownloadZaloImage(overrideWarehouseId?: ExtendedWarehouseId
                             <td class="py-2.5 px-2 text-right font-mono border-r border-slate-300" :class="detailTotalDiffTons < 0 ? 'text-rose-600' : 'text-teal-700'">
                                 {{ formatKg(detailTotalDiffTons) }}
                             </td>
-                            <td colspan="5" class="py-2.5 px-2"></td>
+                            <td colspan="6" class="py-2.5 px-2"></td>
                         </tr>
                     </tfoot>
                 </table>

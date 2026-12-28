@@ -119,6 +119,7 @@ const SINGLE_DIRECT_COLUMNS: ReportColumnMeta[] = [
     { key: 'bargeInfo', uiLabel: 'Ghi chú (Sà lan)', excelHeader: 'Ghi chú', width: 40 },
     { key: 'sourceOrRemark', uiLabel: 'Nơi nhận', excelHeader: 'Nơi nhận', width: 21.9 },
     { key: 'vesselName', uiLabel: 'Tàu', excelHeader: 'Tàu', width: 18.6 },
+    { key: 'carrierName', uiLabel: 'Nhà xe', excelHeader: 'Nhà xe', width: 16 },
     { key: 'cargoType', uiLabel: 'Loại hàng', excelHeader: 'Loại hàng', width: 22 }
 ];
 

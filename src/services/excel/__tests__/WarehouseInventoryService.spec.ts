@@ -759,7 +759,7 @@ describe('WarehouseInventoryService', () => {
             expect(row9StockCell.result).toBe(260000);
 
             const directSheet = wb.getWorksheet('XÁ THẲNG')!;
-            const directRow7Headers = Array.from({ length: 14 }, (_, i) => String(directSheet.getRow(7).getCell(i + 1).value || ''));
+            const directRow7Headers = Array.from({ length: 16 }, (_, i) => String(directSheet.getRow(7).getCell(i + 1).value || ''));
             expect(directRow7Headers).toEqual([
                 'STT (No)',
                 'Ngày nhập\nDate',
@@ -774,8 +774,44 @@ describe('WarehouseInventoryService', () => {
                 'Chênh lệch',
                 'Ghi chú',
                 'Nơi nhận',
-                'Tàu'
+                'Tàu',
+                'Nhà xe',
+                'Loại hàng'
             ]);
+        }, 30000);
+
+        it('populates Nhà xe (carrierName) column in Single-Warehouse XÁ THẲNG sheet for KHO 4 Eastwood', async () => {
+            const directTicket: WarehouseInventoryTicket = {
+                id: 'DIR_K4_EW_CARRIER',
+                soPhieu: '9099',
+                reportDate: '2026-10-20',
+                weighOutDate: '2026-10-20',
+                weighOutTime: '11:30:00',
+                flowType: 'DIRECT',
+                warehouseId: null,
+                customerName: 'EASTWOOD',
+                cargoType: 'Viên nén gỗ',
+                vehiclePlate: '50H-235.64',
+                carrierName: 'VẬN TẢI THÀNH CÔNG',
+                grossWeight: 56,
+                tareWeight: 16,
+                netWeight: 40,
+                factoryWeight: 39.8,
+                bargeInfo: 'DONA 04',
+                sourceOrRemark: 'CHƠN THÀNH',
+                vesselName: 'MV. HENG SHUN'
+            };
+
+            const { buffer } = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', {
+                tickets: [directTicket]
+            });
+            const ExcelJS = await import('exceljs');
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(buffer);
+
+            const directSheet = wb.getWorksheet('XÁ THẲNG')!;
+            expect(directSheet.getRow(7).getCell(15).value).toBe('Nhà xe');
+            expect(directSheet.getRow(8).getCell(15).value).toBe('VẬN TẢI THÀNH CÔNG');
         }, 30000);
 
         it('exports Combined 1-2-3 Warehouse workbook with horizontal FINAL layout', async () => {

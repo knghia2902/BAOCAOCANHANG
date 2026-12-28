@@ -6143,6 +6143,10 @@ export const WarehouseInventoryService = {
                         cell.value = t.vesselName || '';
                         cell.alignment = { vertical: 'middle' };
                         break;
+                    case 'carrierName':
+                        cell.value = t.carrierName || '';
+                        cell.alignment = { vertical: 'middle' };
+                        break;
                     case 'cargoType':
                         cell.value = t.cargoType || '';
                         cell.alignment = { vertical: 'middle' };
