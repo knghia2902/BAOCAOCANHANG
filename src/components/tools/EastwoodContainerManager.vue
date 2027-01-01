@@ -630,11 +630,11 @@ onMounted(() => {
                         v-if="canImport"
                         type="button"
                         @click="openBaselineModal"
-                        class="h-7 px-3 bg-teal-600 text-white border border-teal-600 text-xs font-bold rounded-[8px] hover:bg-teal-700 active:scale-[0.98] transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-                        title="Upload file Excel/CSV 1 cột mã Container để chốt tồn đầu kỳ (Cont rỗng / Đã trả)"
+                        class="h-7 px-2.5 bg-teal-600 text-white border border-teal-600 text-xs font-bold rounded-[8px] hover:bg-teal-700 active:scale-[0.98] transition-all flex items-center gap-1 shadow-sm cursor-pointer"
+                        title="Nạp tồn đầu kỳ: Upload file Excel/CSV 1 cột mã Container (Cont rỗng / Đã trả)"
                     >
                         <span class="material-symbols-outlined text-sm">playlist_add_check</span>
-                        <span>Nạp tồn đầu kỳ</span>
+                        <span>Đầu kỳ</span>
                     </button>
 
                     <button
@@ -642,11 +642,11 @@ onMounted(() => {
                         type="button"
                         :disabled="importingHistory"
                         @click="triggerHistoryImport"
-                        class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        title="Nạp file Excel lịch sử (REPORT CONTAINER_...xlsx gồm sheet HẠ CONT, LOAD CONT, TRẢ CONT, CONT RỖNG)"
+                        class="h-7 px-2.5 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Import file Excel lịch sử (REPORT CONTAINER_...xlsx gồm sheet HẠ CONT, LOAD CONT, TRẢ CONT, CONT RỖNG)"
                     >
                         <span class="material-symbols-outlined text-sm">{{ importingHistory ? 'progress_activity' : 'history' }}</span>
-                        <span>{{ importingHistory ? 'Đang nạp...' : 'Import Excel lịch sử' }}</span>
+                        <span>{{ importingHistory ? 'Đang nạp...' : 'Lịch sử' }}</span>
                     </button>
 
                     <button
@@ -654,11 +654,11 @@ onMounted(() => {
                         type="button"
                         :disabled="importingScale"
                         @click="triggerScaleImport"
-                        class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        title="Nạp trực tiếp file phiếu cân (CSV/Excel)"
+                        class="h-7 px-2.5 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Import trực tiếp file phiếu cân (CSV/Excel)"
                     >
                         <span class="material-symbols-outlined text-sm">{{ importingScale ? 'progress_activity' : 'upload_file' }}</span>
-                        <span>{{ importingScale ? 'Đang đọc...' : 'Import Phiếu cân' }}</span>
+                        <span>{{ importingScale ? 'Đang đọc...' : 'Phiếu cân' }}</span>
                     </button>
 
                     <button
@@ -666,11 +666,11 @@ onMounted(() => {
                         type="button"
                         :disabled="syncingCloud"
                         @click="handleSyncLocalToCloud"
-                        class="h-7 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        title="Đẩy dữ liệu bãi container đang lưu cục bộ lên Database Supabase"
+                        class="h-7 px-2.5 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-[8px] hover:bg-primary/20 active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Đồng bộ dữ liệu bãi container đang lưu cục bộ lên Database Supabase"
                     >
                         <span class="material-symbols-outlined text-sm" :class="{ 'animate-spin': syncingCloud }">{{ syncingCloud ? 'sync' : 'cloud_upload' }}</span>
-                        <span>{{ syncingCloud ? 'Đang đồng bộ...' : 'Đồng bộ Cloud' }}</span>
+                        <span>{{ syncingCloud ? 'Đang đồng bộ...' : 'Đồng bộ' }}</span>
                     </button>
 
                     <button
@@ -678,20 +678,22 @@ onMounted(() => {
                         type="button"
                         :disabled="exportingExcel || events.length === 0"
                         @click="openExportModal"
-                        class="h-7 px-3 bg-primary text-white border border-primary text-xs font-bold rounded-[8px] hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        class="h-7 px-2.5 bg-primary text-white border border-primary text-xs font-bold rounded-[8px] hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Chọn tiêu chí và xuất báo cáo Excel"
                     >
                         <span class="material-symbols-outlined text-sm">download</span>
-                        <span>{{ exportingExcel ? 'Đang xuất...' : 'Xuất Excel' }}</span>
+                        <span>{{ exportingExcel ? 'Đang xuất...' : 'Xuất' }}</span>
                     </button>
 
                     <button
                         v-if="canDelete && events.length > 0"
                         type="button"
                         @click="handleClearAll"
-                        class="h-7 px-3 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-[8px] hover:bg-red-100 active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer"
+                        class="h-7 px-2.5 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-[8px] hover:bg-red-100 active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer"
+                        title="Xóa toàn bộ dữ liệu bãi container"
                     >
                         <span class="material-symbols-outlined text-sm">delete_sweep</span>
-                        <span>Xóa hết</span>
+                        <span>Xóa</span>
                     </button>
                 </div>
             </div>
@@ -728,8 +730,9 @@ onMounted(() => {
                             'px-3 py-1 rounded-lg text-xs font-display font-bold transition-all flex items-center gap-1.5 h-6.5 cursor-pointer whitespace-nowrap',
                             activeTab === 'REPORT' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                         ]"
+                        title="Báo cáo tổng hợp theo ngày ca 06:00 (REPORT)"
                     >
-                        <span>Báo cáo ngày (REPORT)</span>
+                        <span>Báo cáo</span>
                     </button>
                     <button
                         type="button"
@@ -738,8 +741,9 @@ onMounted(() => {
                             'px-3 py-1 rounded-lg text-xs font-display font-bold transition-all flex items-center gap-1.5 h-6.5 cursor-pointer whitespace-nowrap',
                             activeTab === 'STATUS' ? 'bg-primary text-white shadow-soft' : 'text-slate-600 hover:text-slate-800 hover:bg-white/50'
                         ]"
+                        title="Trạng thái bãi container theo ngày thực tế"
                     >
-                        <span>Trạng thái bãi ({{ yardSummary.totalTracked }})</span>
+                        <span>Trạng thái ({{ yardSummary.totalTracked }})</span>
                     </button>
                     <button
                         type="button"

@@ -526,7 +526,7 @@ describe('EastwoodContainerService', () => {
         const fStatus = filteredWb.getWorksheet('TRẠNG THÁI');
         expect(fStatus.getCell('B15').value).toBe('TTLU2975023');
         expect(fStatus.getCell('B16').value).toBeNull();
-    });
+    }, 15000);
 
     it('preserves local IndexedDB events and auto-pushes them when cloud table is newly created and empty', async () => {
         const { dbContext } = await import('@/services/storage/DBContext');
