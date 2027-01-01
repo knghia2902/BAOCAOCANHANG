@@ -1836,6 +1836,7 @@ export const EastwoodContainerService = {
 
         // TVPL Logo JPEG native size is 1208 x 237 (aspect ratio ~5.097:1)
         const LOGO_ASPECT = 1208 / 237;
+        const EMU_PER_PX = 9525;
         const addSheetBanner = (
             ws: any,
             title: string,
@@ -1853,33 +1854,45 @@ export const EastwoodContainerService = {
 
             if (sharedLogoId !== null) {
                 try {
-                    const colPxList = colWidths.map(w => Math.max(36, Math.round(w * 7.5 + 5)));
+                    // Standard Excel Calibri 11pt column pixel width: floor(width * 7 + 5)
+                    const colPxList = colWidths.map(w => Math.max(36, Math.floor(w * 7 + 5)));
                     const totalTablePx = colPxList.reduce((sum, px) => sum + px, 0);
                     const totalBannerPx = logoRows * rowHeightPx;
 
-                    const maxLogoH = logoRows >= 5 ? 92 : 76;
-                    const maxLogoW = Math.min(Math.max(220, totalTablePx - 24), 520);
+                    // Keep clean vertical margin above the title row so the logo never overlaps text
+                    const maxLogoH = logoRows >= 5 ? 82 : 68;
+                    const maxLogoW = Math.min(Math.max(220, totalTablePx - 24), 460);
                     const logoW = Math.min(maxLogoW, Math.round(maxLogoH * LOGO_ASPECT));
-                    const logoH = Math.max(40, Math.round(logoW / LOGO_ASPECT));
+                    const logoH = Math.max(38, Math.round(logoW / LOGO_ASPECT));
 
-                    // Convert pixel center X into exact fractional Excel column coordinate
+                    // Compute exact nativeCol + nativeColOff (in EMU) to bypass ExcelJS's buggy `width * 10000` anchor math
                     const leftPx = Math.max(0, (totalTablePx - logoW) / 2);
                     let accPx = 0;
-                    let tlCol = 0;
+                    let nativeCol = 0;
+                    let offsetPx = 0;
                     for (let i = 0; i < colPxList.length; i++) {
                         const cPx = colPxList[i]!;
                         if (accPx + cPx > leftPx) {
-                            tlCol = i + (leftPx - accPx) / cPx;
+                            nativeCol = i;
+                            offsetPx = Math.max(0, leftPx - accPx);
                             break;
                         }
                         accPx += cPx;
-                        tlCol = i + 1;
+                        nativeCol = i;
+                        offsetPx = 0;
                     }
-                    const topPx = Math.max(4, (totalBannerPx - logoH) / 2);
-                    const tlRow = topPx / rowHeightPx;
+
+                    const topPx = Math.max(4, Math.round((totalBannerPx - logoH) / 2));
+                    const nativeRow = Math.floor(topPx / rowHeightPx);
+                    const rowOffsetPx = Math.max(0, topPx - nativeRow * rowHeightPx);
 
                     ws.addImage(sharedLogoId, {
-                        tl: { col: tlCol, row: tlRow },
+                        tl: {
+                            nativeCol,
+                            nativeColOff: Math.round(offsetPx * EMU_PER_PX),
+                            nativeRow,
+                            nativeRowOff: Math.round(rowOffsetPx * EMU_PER_PX)
+                        },
                         ext: { width: logoW, height: logoH },
                         editAs: 'oneCell'
                     } as any);

@@ -494,6 +494,9 @@ describe('EastwoodContainerService', () => {
         const wsStatus = wb.getWorksheet('TRẠNG THÁI');
         expect(wsStatus.views[0]?.ySplit).toBe(14);
         expect(wsStatus.getCell('A5').alignment?.horizontal).toBe('center');
+        const statusLogo = wsStatus.getImages()[0];
+        expect(statusLogo?.range?.tl?.nativeCol).toBe(2);
+        expect(statusLogo?.range?.tl?.nativeColOff).toBeGreaterThan(1_000_000);
         expect(wsStatus.getCell('E9').value.formula).toBe('COUNTIF($F$15:$F$16,"Cont có hàng")');
         expect(wsStatus.getCell('E9').value.result ?? 0).toBe(0);
         expect(wsStatus.getCell('E10').value).toEqual({
