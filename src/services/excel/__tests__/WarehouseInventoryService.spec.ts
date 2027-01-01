@@ -2923,4 +2923,259 @@ describe('WarehouseInventoryService', () => {
             expect(afterReset.sheets.import!.find(c => c.key === 'cargoType')?.enabled).toBe(true);
         });
     });
+
+    describe('computeWarehouseFinalTable (Continuous zero-activity calendar dates & fillThroughDate)', () => {
+        it('fills missing zero-activity days for KHO 4 (Eastwood) between 2026-12-26 and 2026-12-29/30', () => {
+            const config: WarehouseConfig = {
+                warehouseId: 'KHO 4',
+                initialStock: 1000,
+                initialDate: '2026-12-20',
+                currentCustomer: 'EASTWOOD',
+                dailyRemarks: {}
+            };
+
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'EW_26', soPhieu: 'P26', reportDate: '2026-12-26', weighOutDate: '2026-12-26',
+                    weighOutTime: '10:00:00', flowType: 'IMPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-11111', carrierName: 'NN',
+                    grossWeight: 60, tareWeight: 20, netWeight: 40
+                },
+                {
+                    id: 'EW_29', soPhieu: 'P29', reportDate: '2026-12-29', weighOutDate: '2026-12-29',
+                    weighOutTime: '11:00:00', flowType: 'EXPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-22222', carrierName: 'NN',
+                    grossWeight: 50, tareWeight: 20, netWeight: 30
+                },
+                {
+                    id: 'EW_30', soPhieu: 'P30', reportDate: '2026-12-30', weighOutDate: '2026-12-30',
+                    weighOutTime: '12:00:00', flowType: 'IMPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-33333', carrierName: 'NN',
+                    grossWeight: 55, tareWeight: 20, netWeight: 35
+                }
+            ];
+
+            const result = computeWarehouseFinalTable('KHO 4', tickets, config);
+            expect(result.rows.map(r => r.reportDate)).toEqual([
+                '2026-12-26',
+                '2026-12-27',
+                '2026-12-28',
+                '2026-12-29',
+                '2026-12-30'
+            ]);
+
+            // 27/12 and 28/12 have zero activity and carry forward closing stock (1040)
+            expect(result.rows[0]?.remainingStockTons).toBe(1040);
+            expect(result.rows[1]).toMatchObject({
+                reportDate: '2026-12-27',
+                displayDate: '27/12/2026',
+                importTons: 0,
+                exportTons: 0,
+                remainingStockTons: 1040
+            });
+            expect(result.rows[2]).toMatchObject({
+                reportDate: '2026-12-28',
+                displayDate: '28/12/2026',
+                importTons: 0,
+                exportTons: 0,
+                remainingStockTons: 1040
+            });
+            expect(result.rows[3]?.remainingStockTons).toBe(1010);
+            expect(result.rows[4]?.remainingStockTons).toBe(1045);
+            expect(result.closingStockTons).toBe(1045);
+        });
+
+        it('fills zero-activity calendar gaps for both KHO 4 - BK and CUSTOM customers', () => {
+            const bkTickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'BK_01', soPhieu: 'BK1', reportDate: '2026-12-01', weighOutDate: '2026-12-01',
+                    weighOutTime: '08:00:00', flowType: 'IMPORT', warehouseId: 'KHO 4', customerName: 'BÁCH KHOA',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '77C-11111', carrierName: 'VT',
+                    grossWeight: 50, tareWeight: 10, netWeight: 40
+                },
+                {
+                    id: 'BK_04', soPhieu: 'BK4', reportDate: '2026-12-04', weighOutDate: '2026-12-04',
+                    weighOutTime: '09:00:00', flowType: 'EXPORT', warehouseId: 'KHO 4', customerName: 'BÁCH KHOA',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '77C-22222', carrierName: 'VT',
+                    grossWeight: 35, tareWeight: 10, netWeight: 25
+                }
+            ];
+
+            const bkConfig: WarehouseConfig = {
+                warehouseId: 'KHO 4 - BK',
+                initialStock: 100,
+                initialDate: '',
+                currentCustomer: 'BÁCH KHOA',
+                dailyRemarks: {}
+            };
+            const bkResult = computeWarehouseFinalTable('KHO 4 - BK', bkTickets, bkConfig);
+            expect(bkResult.rows.map(r => r.reportDate)).toEqual([
+                '2026-12-01',
+                '2026-12-02',
+                '2026-12-03',
+                '2026-12-04'
+            ]);
+            expect(bkResult.rows[1]).toMatchObject({ importTons: 0, exportTons: 0, remainingStockTons: 140 });
+            expect(bkResult.rows[2]).toMatchObject({ importTons: 0, exportTons: 0, remainingStockTons: 140 });
+            expect(bkResult.closingStockTons).toBe(115);
+
+            const customTickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'CUST_10', soPhieu: 'C10', reportDate: '2026-12-10', weighOutDate: '2026-12-10',
+                    weighOutTime: '08:00:00', flowType: 'IMPORT', warehouseId: 'KHO 2', customerName: 'CÔNG TY KHÁCH RIÊNG',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '77C-33333', carrierName: 'VT',
+                    grossWeight: 60, tareWeight: 10, netWeight: 50
+                },
+                {
+                    id: 'CUST_12', soPhieu: 'C12', reportDate: '2026-12-12', weighOutDate: '2026-12-12',
+                    weighOutTime: '10:00:00', flowType: 'EXPORT', warehouseId: 'KHO 2', customerName: 'CÔNG TY KHÁCH RIÊNG',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '77C-44444', carrierName: 'VT',
+                    grossWeight: 30, tareWeight: 10, netWeight: 20
+                }
+            ];
+            const customConfig: WarehouseConfig = {
+                warehouseId: 'KHO 2',
+                initialStock: 200,
+                initialDate: '',
+                currentCustomer: 'CÔNG TY KHÁCH RIÊNG',
+                dailyRemarks: {}
+            };
+            const custResult = computeWarehouseFinalTable('KHO 2', customTickets, customConfig, {
+                customerFilter: 'CÔNG TY KHÁCH RIÊNG'
+            });
+            expect(custResult.rows.map(r => r.reportDate)).toEqual([
+                '2026-12-10',
+                '2026-12-11',
+                '2026-12-12'
+            ]);
+            expect(custResult.rows[1]).toMatchObject({ importTons: 0, exportTons: 0, remainingStockTons: 250 });
+            expect(custResult.closingStockTons).toBe(230);
+        });
+
+        it('extends trailing zero-activity rows up to fillThroughDate only when closing stock > 0', () => {
+            const configWithStock: WarehouseConfig = {
+                warehouseId: 'KHO 4',
+                initialStock: 500,
+                initialDate: '',
+                currentCustomer: 'EASTWOOD',
+                dailyRemarks: { '2026-12-29': 'Nghỉ lễ' }
+            };
+            const ticketsWithStock: WarehouseInventoryTicket[] = [
+                {
+                    id: 'EW_S1', soPhieu: 'S1', reportDate: '2026-12-28', weighOutDate: '2026-12-28',
+                    weighOutTime: '10:00:00', flowType: 'IMPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-11111', carrierName: 'NN',
+                    grossWeight: 50, tareWeight: 10, netWeight: 40
+                }
+            ];
+
+            const resWithStock = computeWarehouseFinalTable('KHO 4', ticketsWithStock, configWithStock, {
+                fillThroughDate: '2026-12-30'
+            });
+            expect(resWithStock.rows.map(r => r.reportDate)).toEqual([
+                '2026-12-28',
+                '2026-12-29',
+                '2026-12-30'
+            ]);
+            expect(resWithStock.rows[1]).toMatchObject({
+                reportDate: '2026-12-29',
+                importTons: 0,
+                exportTons: 0,
+                remainingStockTons: 540,
+                remark: 'Nghỉ lễ'
+            });
+            expect(resWithStock.rows[2]).toMatchObject({
+                reportDate: '2026-12-30',
+                importTons: 0,
+                exportTons: 0,
+                remainingStockTons: 540,
+                remark: ''
+            });
+
+            // Warehouse with zero closing stock MUST NOT append trailing empty rows
+            const configZeroStock: WarehouseConfig = {
+                warehouseId: 'KHO 4',
+                initialStock: 0,
+                initialDate: '',
+                currentCustomer: 'EASTWOOD',
+                dailyRemarks: {}
+            };
+            const ticketsZeroStock: WarehouseInventoryTicket[] = [
+                {
+                    id: 'EW_Z1', soPhieu: 'Z1', reportDate: '2026-12-28', weighOutDate: '2026-12-28',
+                    weighOutTime: '08:00:00', flowType: 'IMPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-11111', carrierName: 'NN',
+                    grossWeight: 50, tareWeight: 10, netWeight: 40
+                },
+                {
+                    id: 'EW_Z2', soPhieu: 'Z2', reportDate: '2026-12-28', weighOutDate: '2026-12-28',
+                    weighOutTime: '14:00:00', flowType: 'EXPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-11111', carrierName: 'NN',
+                    grossWeight: 50, tareWeight: 10, netWeight: 40
+                }
+            ];
+
+            const resZeroStock = computeWarehouseFinalTable('KHO 4', ticketsZeroStock, configZeroStock, {
+                fillThroughDate: '2026-12-30'
+            });
+            expect(resZeroStock.closingStockTons).toBe(0);
+            expect(resZeroStock.rows.map(r => r.reportDate)).toEqual(['2026-12-28']);
+        });
+
+        it('exports FINAL 4 Excel worksheet with zero-activity gap rows and fillThroughDate rows intact', async () => {
+            await WarehouseInventoryService.clearWarehouseTickets('ALL');
+            await WarehouseInventoryService.saveConfig({
+                warehouseId: 'KHO 4',
+                initialStock: 100,
+                initialDate: '2026-12-20',
+                currentCustomer: 'EASTWOOD',
+                dailyRemarks: {}
+            });
+            const tickets: WarehouseInventoryTicket[] = [
+                {
+                    id: 'EX_26', soPhieu: 'EX26', reportDate: '2026-12-26', weighOutDate: '2026-12-26',
+                    weighOutTime: '09:00:00', flowType: 'IMPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-23564', carrierName: 'NGUYÊN NGỌC',
+                    grossWeight: 55, tareWeight: 15, netWeight: 40
+                },
+                {
+                    id: 'EX_29', soPhieu: 'EX29', reportDate: '2026-12-29', weighOutDate: '2026-12-29',
+                    weighOutTime: '14:00:00', flowType: 'EXPORT', warehouseId: 'KHO 4', customerName: 'EASTWOOD',
+                    cargoType: 'Viên nén gỗ', vehiclePlate: '50H-23564', carrierName: 'NGUYÊN NGỌC',
+                    grossWeight: 45, tareWeight: 15, netWeight: 30
+                }
+            ];
+
+            const { buffer } = await WarehouseInventoryService.exportSingleWarehouseWorkbook('KHO 4', {
+                tickets,
+                fillThroughDate: '2026-12-30'
+            });
+
+            const ExcelJS = await import('exceljs');
+            const wb = new ExcelJS.Workbook();
+            await wb.xlsx.load(buffer);
+
+            const finalSheet = wb.getWorksheet('FINAL 4')!;
+            // Row 8 = opening row (2026-12-20, 100,000 kg)
+            // Rows 9..13 = 26/12, 27/12, 28/12, 29/12, 30/12
+            const exportedDates: string[] = [];
+            const exportedStocks: number[] = [];
+            for (let r = 9; r <= 13; r++) {
+                const dtVal = finalSheet.getRow(r).getCell(1).value as Date;
+                exportedDates.push(parseToIsoDate(dtVal));
+                const stockCell = finalSheet.getRow(r).getCell(4).value as any;
+                exportedStocks.push(typeof stockCell === 'object' ? stockCell.result : stockCell);
+            }
+
+            expect(exportedDates).toEqual([
+                '2026-12-26',
+                '2026-12-27',
+                '2026-12-28',
+                '2026-12-29',
+                '2026-12-30'
+            ]);
+            expect(exportedStocks).toEqual([140000, 140000, 140000, 110000, 110000]);
+            expect(finalSheet.getRow(14).getCell(1).value).toBe('Tổng cộng (Total)');
+        }, 30000);
+    });
 });

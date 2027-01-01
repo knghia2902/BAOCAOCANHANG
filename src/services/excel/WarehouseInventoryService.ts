@@ -940,6 +940,30 @@ export function classifyWeighbridgeRow(
     return null;
 }
 
+function fillContinuousCalendarDates(
+    dateSet: Set<string>,
+    sourceDates: Iterable<string> = dateSet,
+    maxDays = 730
+): void {
+    const sortedCandidates = Array.from(sourceDates)
+        .filter(d => Boolean(d) && /^\d{4}-\d{2}-\d{2}$/.test(d))
+        .sort();
+    if (sortedCandidates.length < 2) return;
+    const startParts = sortedCandidates[0]!.split('-').map(Number);
+    const endParts = sortedCandidates[sortedCandidates.length - 1]!.split('-').map(Number);
+    const cur = new Date(Date.UTC(startParts[0]!, (startParts[1] || 1) - 1, startParts[2] || 1));
+    const end = new Date(Date.UTC(endParts[0]!, (endParts[1] || 1) - 1, endParts[2] || 1));
+    let safety = 0;
+    while (cur <= end && safety < maxDays) {
+        const y = cur.getUTCFullYear();
+        const m = String(cur.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(cur.getUTCDate()).padStart(2, '0');
+        dateSet.add(`${y}-${m}-${d}`);
+        cur.setUTCDate(cur.getUTCDate() + 1);
+        safety++;
+    }
+}
+
 /**
  * Compute continuous cumulative FINAL summary table for a specific warehouse
  */
@@ -950,6 +974,7 @@ export function computeWarehouseFinalTable(
     options?: {
         fromDate?: string;
         toDate?: string;
+        fillThroughDate?: string;
         includeDirectForCustomer?: boolean;
         allConfigs?: Partial<Record<string, WarehouseConfig>>;
         customerFilter?: string;
@@ -1034,6 +1059,8 @@ export function computeWarehouseFinalTable(
                 }
             });
         }
+        // Fill continuous calendar dates between the earliest and latest active dates
+        fillContinuousCalendarDates(dateSet);
     } else {
         // For Kho 1, 2, 3 (Gỗ Bình Định): All 3 warehouses share a continuous daily calendar range
         // across the KHO 1-2-3 group when multi-warehouse data is present
@@ -1063,22 +1090,7 @@ export function computeWarehouseFinalTable(
                     });
                 }
             }
-            const sortedCandidates = Array.from(candidateDates).filter(Boolean).sort();
-            if (sortedCandidates.length >= 2) {
-                const startParts = sortedCandidates[0]!.split('-').map(Number);
-                const endParts = sortedCandidates[sortedCandidates.length - 1]!.split('-').map(Number);
-                const cur = new Date(Date.UTC(startParts[0]!, (startParts[1] || 1) - 1, startParts[2] || 1));
-                const end = new Date(Date.UTC(endParts[0]!, (endParts[1] || 1) - 1, endParts[2] || 1));
-                let safety = 0;
-                while (cur <= end && safety < 730) {
-                    const y = cur.getUTCFullYear();
-                    const m = String(cur.getUTCMonth() + 1).padStart(2, '0');
-                    const d = String(cur.getUTCDate()).padStart(2, '0');
-                    dateSet.add(`${y}-${m}-${d}`);
-                    cur.setUTCDate(cur.getUTCDate() + 1);
-                    safety++;
-                }
-            }
+            fillContinuousCalendarDates(dateSet, candidateDates);
         }
     }
 
@@ -1153,6 +1165,48 @@ export function computeWarehouseFinalTable(
             manualRemark,
             customers
         });
+    }
+
+    const fillThroughDate = options?.fillThroughDate?.trim();
+    if (
+        fillThroughDate &&
+        /^\d{4}-\d{2}-\d{2}$/.test(fillThroughDate) &&
+        allRows.length > 0 &&
+        runningStock > 0.0001
+    ) {
+        const lastRowDate = allRows[allRows.length - 1]!.reportDate;
+        if (fillThroughDate > lastRowDate) {
+            const startParts = lastRowDate.split('-').map(Number);
+            const endParts = fillThroughDate.split('-').map(Number);
+            const cur = new Date(Date.UTC(startParts[0]!, (startParts[1] || 1) - 1, startParts[2] || 1));
+            cur.setUTCDate(cur.getUTCDate() + 1);
+            const end = new Date(Date.UTC(endParts[0]!, (endParts[1] || 1) - 1, endParts[2] || 1));
+            let added = 0;
+            while (cur <= end && added < 730) {
+                const y = cur.getUTCFullYear();
+                const m = String(cur.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(cur.getUTCDate()).padStart(2, '0');
+                const d = `${y}-${m}-${day}`;
+                const manualRemark = validRemarks[d] ? validRemarks[d]! : '';
+                allRows.push({
+                    reportDate: d,
+                    displayDate: formatIsoToDmy(d),
+                    importTons: 0,
+                    importTrips: 0,
+                    exportTons: 0,
+                    exportTrips: 0,
+                    directTons: 0,
+                    directTrips: 0,
+                    remainingStockTons: runningStock,
+                    remark: manualRemark,
+                    autoRemark: '',
+                    manualRemark,
+                    customers: []
+                });
+                cur.setUTCDate(cur.getUTCDate() + 1);
+                added++;
+            }
+        }
     }
 
     const filteredRows = options?.toDate
@@ -4912,6 +4966,7 @@ export const WarehouseInventoryService = {
             filterByCatalog?: boolean;
             fromDate?: string;
             toDate?: string;
+            fillThroughDate?: string;
             customerFilter?: string;
             customConfig?: WarehouseConfig;
             reportTemplate?: CustomerReportTemplateConfig;
@@ -5113,6 +5168,7 @@ export const WarehouseInventoryService = {
         filterByCatalog?: boolean;
         fromDate?: string;
         toDate?: string;
+        fillThroughDate?: string;
         reportTemplate?: CustomerReportTemplateConfig;
     }): Promise<{ buffer: ArrayBuffer; filename: string }> {
         const ExcelJS = await import('exceljs');

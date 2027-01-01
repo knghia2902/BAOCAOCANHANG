@@ -734,6 +734,18 @@ watch(
 
 const customCustomerNames = computed(() => customCustomers.value.map(c => c.customerName));
 
+// Ngày báo cáo (YYYY-MM-DD) lớn nhất trên toàn bộ phiếu đã tải của tất cả các kho
+const globalMaxTicketDate = computed<string | undefined>(() => {
+    let max = '';
+    for (const t of allTickets.value) {
+        const d = t.reportDate;
+        if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > max) {
+            max = d;
+        }
+    }
+    return max || undefined;
+});
+
 // Computed FINAL tables for each warehouse
 const finalTablesByWarehouse = computed(() => {
     const opts = {
@@ -741,7 +753,8 @@ const finalTablesByWarehouse = computed(() => {
         toDate: filterToDate.value || undefined,
         includeDirectForCustomer: showDirectColumnInSingleFinal.value,
         allConfigs: configs.value,
-        excludeCustomerNames: customCustomerNames.value
+        excludeCustomerNames: customCustomerNames.value,
+        fillThroughDate: globalMaxTicketDate.value
     };
     return {
         'KHO 1': computeWarehouseFinalTable('KHO 1', validTickets.value, configs.value['KHO 1']!, opts),
@@ -775,7 +788,8 @@ const finalTablesByCustomCustomer = computed<Record<string, ReturnType<typeof co
             toDate: filterToDate.value || undefined,
             includeDirectForCustomer: showDirectColumnInSingleFinal.value,
             allConfigs: configs.value,
-            customerFilter: cust.customerName
+            customerFilter: cust.customerName,
+            fillThroughDate: globalMaxTicketDate.value
         });
     }
     return res;
@@ -1396,7 +1410,8 @@ async function handleExportExcel() {
         const opts = {
             tickets: scopedTickets,
             fromDate: filterFromDate.value || undefined,
-            toDate: filterToDate.value || undefined
+            toDate: filterToDate.value || undefined,
+            fillThroughDate: globalMaxTicketDate.value
         };
 
         const { buffer, filename } = activeCust
