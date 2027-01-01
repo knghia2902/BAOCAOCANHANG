@@ -2343,25 +2343,52 @@ export const EastwoodContainerService = {
                 4
             );
 
-            // Rows 8..12: PINNED Summary Table centered across active columns
+            // Rows 8..12: PINNED Summary Table centered symmetrically across active columns
+            // Default 7 cols (A..G: widths 7,17,22,22,22,24,26): C:D (44) | E:F (46) -> left margin A+B=24, right margin G=26 (dead center!)
             const STATUS_HEADER_ROW = 14;
             const STATUS_DATA_START = 15;
             const lastStatusRow = Math.max(STATUS_DATA_START, STATUS_DATA_START + filteredStatusRows.length - 1);
 
-            const sumStartColIdx = cols.length >= 5 ? 3 : cols.length >= 3 ? 2 : 1;
-            const sumLblEndIdx = cols.length >= 3 ? sumStartColIdx + 1 : sumStartColIdx;
-            const sumValColIdx = Math.min(Math.max(2, cols.length), sumLblEndIdx + 1);
+            let sumStartColIdx = 1;
+            let sumLblEndIdx = 1;
+            let sumValStartIdx = 2;
+            let sumValEndIdx = 2;
+            if (cols.length >= 6) {
+                sumStartColIdx = 3; // C
+                sumLblEndIdx = 4;   // D
+                sumValStartIdx = 5; // E
+                sumValEndIdx = 6;   // F
+            } else if (cols.length === 5) {
+                sumStartColIdx = 2; // B
+                sumLblEndIdx = 3;   // C
+                sumValStartIdx = 4; // D
+                sumValEndIdx = 4;   // D
+            } else if (cols.length === 4) {
+                sumStartColIdx = 2; // B
+                sumLblEndIdx = 2;   // B
+                sumValStartIdx = 3; // C
+                sumValEndIdx = 3;   // C
+            } else if (cols.length === 3) {
+                sumStartColIdx = 1; // A
+                sumLblEndIdx = 2;   // B
+                sumValStartIdx = 3; // C
+                sumValEndIdx = 3;   // C
+            }
             const lblStartL = colIndexToLetter(sumStartColIdx);
             const lblEndL = colIndexToLetter(sumLblEndIdx);
-            const valL = colIndexToLetter(sumValColIdx);
+            const valL = colIndexToLetter(sumValStartIdx);
+            const valEndL = colIndexToLetter(sumValEndIdx);
 
             if (sumLblEndIdx > sumStartColIdx) {
                 wsStatus.mergeCells(`${lblStartL}8:${lblEndL}8`);
             }
+            if (sumValEndIdx > sumValStartIdx) {
+                wsStatus.mergeCells(`${valL}8:${valEndL}8`);
+            }
             wsStatus.getCell(`${lblStartL}8`).value = 'Trạng thái container';
             wsStatus.getCell(`${valL}8`).value = 'Số Lượng';
             wsStatus.getRow(8).height = 22;
-            for (let c = sumStartColIdx; c <= sumValColIdx; c++) {
+            for (let c = sumStartColIdx; c <= sumValEndIdx; c++) {
                 const cell = wsStatus.getCell(`${colIndexToLetter(c)}8`);
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4A78C2' } };
                 cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -2407,18 +2434,21 @@ export const EastwoodContainerService = {
                 if (sumLblEndIdx > sumStartColIdx) {
                     wsStatus.mergeCells(`${lblStartL}${s.row}:${lblEndL}${s.row}`);
                 }
+                if (sumValEndIdx > sumValStartIdx) {
+                    wsStatus.mergeCells(`${valL}${s.row}:${valEndL}${s.row}`);
+                }
                 wsStatus.getRow(s.row).height = 20;
                 const lblCell = wsStatus.getCell(`${lblStartL}${s.row}`);
                 const valCell = wsStatus.getCell(`${valL}${s.row}`);
                 lblCell.value = s.label;
                 valCell.value = s.formula ? { formula: s.formula, result: s.result } : s.result;
-                for (let c = sumStartColIdx; c <= sumValColIdx; c++) {
+                for (let c = sumStartColIdx; c <= sumValEndIdx; c++) {
                     const cell = wsStatus.getCell(`${colIndexToLetter(c)}${s.row}`);
                     cell.border = thinBorder;
                     cell.font = {
                         name: 'Calibri',
                         size: 10.5,
-                        bold: Boolean(s.isTotal) || c === sumValColIdx,
+                        bold: Boolean(s.isTotal) || c >= sumValStartIdx,
                         color: { argb: 'FF1E293B' }
                     };
                     if (s.isTotal) {
