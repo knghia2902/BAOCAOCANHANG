@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+    EastwoodContainerService,
     extractContainerNumbers,
     detectBoardType,
     classifyEastwoodContainerRow,
@@ -406,6 +407,108 @@ describe('EastwoodContainerService', () => {
         expect(statuses.summary.totalTracked).toBe(3);
         expect(statuses.summary.emptyCount).toBe(0);
         expect(statuses.summary.returnedCount).toBe(3);
+    });
+
+    it('builds 5-sheet template workbook (HẠ CONT, LOAD CONT, TRẢ CONT, REPORT, TRẠNG THÁI) with live Excel formulas', async () => {
+        const baselineEmpty = buildBaselineContainerEvents(['WHLU2904564'], 'EMPTY_YARD', '2026-11-25');
+        const ha = classifyEastwoodContainerRow(
+            makeRow({
+                soPhieu: '019500/26',
+                ngay1: '26/11/2026',
+                gio1: '08:00:00',
+                ngay2: '26/11/2026',
+                gio2: '08:20:00',
+                ghiChu: 'TTLU2975023'
+            })
+        );
+        const load = classifyEastwoodContainerRow(
+            makeRow({
+                soPhieu: '019501/26',
+                xuatNhap: 'Xuat',
+                loaiSalan: '2 - TG 15292',
+                taiXe: 'KHÔNG VÁN',
+                ghiChu: 'TTLU2975023',
+                kl1: 38600,
+                kl2: 17600,
+                klHang: 21000,
+                ngay1: '26/11/2026',
+                gio1: '10:00:00',
+                ngay2: '26/11/2026',
+                gio2: '10:25:00'
+            })
+        );
+        const tra = classifyEastwoodContainerRow(
+            makeRow({
+                soPhieu: '019502/26',
+                xuatNhap: 'Xuat',
+                loaiSalan: 'LẤY CONT RỖNG',
+                taiXe: '',
+                kl1: 20100,
+                kl2: 20100,
+                klHang: 0,
+                ghiChu: 'WHLU2904564',
+                ngay1: '26/11/2026',
+                gio1: '11:00:00',
+                ngay2: '26/11/2026',
+                gio2: '11:05:00'
+            })
+        );
+
+        const wb = await EastwoodContainerService.buildContainerReportWorkbook([
+            ...baselineEmpty,
+            ...ha,
+            ...load,
+            ...tra
+        ]);
+
+        expect(wb.worksheets.map((ws: any) => ws.name)).toEqual([
+            'HẠ CONT',
+            'LOAD CONT',
+            'TRẢ CONT',
+            'REPORT',
+            'TRẠNG THÁI'
+        ]);
+
+        // REPORT row 7 has live COUNTIF / SUMIF formulas
+        const wsReport = wb.getWorksheet('REPORT');
+        expect(wsReport.getCell('B7').value).toEqual({
+            formula: "COUNTIF('HẠ CONT'!$D:$D,REPORT!A7)",
+            result: 1
+        });
+        expect(wsReport.getCell('C7').value).toEqual({
+            formula: "COUNTIF('TRẢ CONT'!$B:$B,REPORT!A7)",
+            result: 1
+        });
+        expect(wsReport.getCell('D7').value).toEqual({
+            formula: "COUNTIF('LOAD CONT'!$B:$B,REPORT!A7)",
+            result: 1
+        });
+        expect(wsReport.getCell('E7').value).toEqual({
+            formula: "SUMIF('LOAD CONT'!$B:$B,REPORT!A7,'LOAD CONT'!$I:$I)",
+            result: 21000
+        });
+
+        // TRẠNG THÁI summary box I6:J10 has live COUNTIF & SUM formulas
+        const wsStatus = wb.getWorksheet('TRẠNG THÁI');
+        expect(wsStatus.getCell('J7').value.formula).toBe('COUNTIF($F$7:$F$8,"Cont có hàng")');
+        expect(wsStatus.getCell('J7').value.result ?? 0).toBe(0);
+        expect(wsStatus.getCell('J8').value).toEqual({
+            formula: 'COUNTIF($F$7:$F$8,"Đang nằm bãi (đã xá)")',
+            result: 1
+        });
+        expect(wsStatus.getCell('J9').value).toEqual({
+            formula: 'COUNTIF($F$7:$F$8,"Đã hoàn tất")',
+            result: 1
+        });
+        expect(wsStatus.getCell('J10').value).toEqual({
+            formula: 'SUM(J7:J9)',
+            result: 2
+        });
+
+        // Baseline record is excluded from LOAD CONT detail sheet (only 1 real load row at row 7)
+        const wsLoad = wb.getWorksheet('LOAD CONT');
+        expect(wsLoad.getCell('E7').value).toBe('TTLU2975023');
+        expect(wsLoad.getCell('E8').value).toBeNull();
     });
 
     it('preserves local IndexedDB events and auto-pushes them when cloud table is newly created and empty', async () => {
