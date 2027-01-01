@@ -469,46 +469,63 @@ describe('EastwoodContainerService', () => {
             'TRẠNG THÁI'
         ]);
 
-        // REPORT row 7 has live COUNTIF / SUMIF formulas
+        // REPORT row 10 has live COUNTIF / SUMIF formulas, centered title at row 6, and TVPL logo embedded
         const wsReport = wb.getWorksheet('REPORT');
-        expect(wsReport.getCell('B7').value).toEqual({
-            formula: "COUNTIF('HẠ CONT'!$D:$D,REPORT!A7)",
+        expect(wsReport.getCell('A6').alignment?.horizontal).toBe('center');
+        expect(wsReport.getImages().length).toBeGreaterThanOrEqual(1);
+        expect(wsReport.getCell('B10').value).toEqual({
+            formula: "COUNTIF('HẠ CONT'!$D:$D,REPORT!A10)",
             result: 1
         });
-        expect(wsReport.getCell('C7').value).toEqual({
-            formula: "COUNTIF('TRẢ CONT'!$B:$B,REPORT!A7)",
+        expect(wsReport.getCell('C10').value).toEqual({
+            formula: "COUNTIF('TRẢ CONT'!$B:$B,REPORT!A10)",
             result: 1
         });
-        expect(wsReport.getCell('D7').value).toEqual({
-            formula: "COUNTIF('LOAD CONT'!$B:$B,REPORT!A7)",
+        expect(wsReport.getCell('D10').value).toEqual({
+            formula: "COUNTIF('LOAD CONT'!$B:$B,REPORT!A10)",
             result: 1
         });
-        expect(wsReport.getCell('E7').value).toEqual({
-            formula: "SUMIF('LOAD CONT'!$B:$B,REPORT!A7,'LOAD CONT'!$I:$I)",
+        expect(wsReport.getCell('E10').value).toEqual({
+            formula: "SUMIF('LOAD CONT'!$B:$B,REPORT!A10,'LOAD CONT'!$I:$I)",
             result: 21000
         });
 
-        // TRẠNG THÁI summary box I6:J10 has live COUNTIF & SUM formulas
+        // TRẠNG THÁI summary box C8:E12 is INSIDE frozen top pane (ySplit: 14) with live COUNTIF & SUM formulas
         const wsStatus = wb.getWorksheet('TRẠNG THÁI');
-        expect(wsStatus.getCell('J7').value.formula).toBe('COUNTIF($F$7:$F$8,"Cont có hàng")');
-        expect(wsStatus.getCell('J7').value.result ?? 0).toBe(0);
-        expect(wsStatus.getCell('J8').value).toEqual({
-            formula: 'COUNTIF($F$7:$F$8,"Đang nằm bãi (đã xá)")',
+        expect(wsStatus.views[0]?.ySplit).toBe(14);
+        expect(wsStatus.getCell('A5').alignment?.horizontal).toBe('center');
+        expect(wsStatus.getCell('E9').value.formula).toBe('COUNTIF($F$15:$F$16,"Cont có hàng")');
+        expect(wsStatus.getCell('E9').value.result ?? 0).toBe(0);
+        expect(wsStatus.getCell('E10').value).toEqual({
+            formula: 'COUNTIF($F$15:$F$16,"Đang nằm bãi (đã xá)")',
             result: 1
         });
-        expect(wsStatus.getCell('J9').value).toEqual({
-            formula: 'COUNTIF($F$7:$F$8,"Đã hoàn tất")',
+        expect(wsStatus.getCell('E11').value).toEqual({
+            formula: 'COUNTIF($F$15:$F$16,"Đã hoàn tất")',
             result: 1
         });
-        expect(wsStatus.getCell('J10').value).toEqual({
-            formula: 'SUM(J7:J9)',
+        expect(wsStatus.getCell('E12').value).toEqual({
+            formula: 'SUM(E9:E11)',
             result: 2
         });
 
-        // Baseline record is excluded from LOAD CONT detail sheet (only 1 real load row at row 7)
+        // Baseline record is excluded from LOAD CONT detail sheet (only 1 real load row at row 10)
         const wsLoad = wb.getWorksheet('LOAD CONT');
-        expect(wsLoad.getCell('E7').value).toBe('TTLU2975023');
-        expect(wsLoad.getCell('E8').value).toBeNull();
+        expect(wsLoad.getCell('E10').value).toBe('TTLU2975023');
+        expect(wsLoad.getCell('E11').value).toBeNull();
+
+        // Selective export criteria: only REPORT + TRẠNG THÁI filtered to EMPTY_YARD
+        const filteredWb = await EastwoodContainerService.buildContainerReportWorkbook(
+            [...baselineEmpty, ...ha, ...load, ...tra],
+            {
+                sheets: { haCont: false, loadCont: false, traCont: false, report: true, status: true },
+                statusFilter: 'EMPTY_YARD'
+            }
+        );
+        expect(filteredWb.worksheets.map((ws: any) => ws.name)).toEqual(['REPORT', 'TRẠNG THÁI']);
+        const fStatus = filteredWb.getWorksheet('TRẠNG THÁI');
+        expect(fStatus.getCell('B15').value).toBe('TTLU2975023');
+        expect(fStatus.getCell('B16').value).toBeNull();
     });
 
     it('preserves local IndexedDB events and auto-pushes them when cloud table is newly created and empty', async () => {

@@ -1,6 +1,7 @@
 import { supabase } from '@/supabase';
 import { dbContext } from '@/services/storage/DBContext';
 import { WeighbridgeService, type Vessel } from '@/services/weighbridge/WeighbridgeService';
+import { COMPANY_LOGO_BASE64 } from './assets/CompanyLogo';
 import {
     stripAccents,
     parseToIsoDate,
@@ -689,6 +690,20 @@ function mapDbRowToEvent(row: any): EastwoodContainerEvent {
         cargoType: String(row.cargo_type || ''),
         createdAt: row.created_at
     };
+}
+
+export interface ContainerExportOptions {
+    fromDate?: string;
+    toDate?: string;
+    sheets?: {
+        haCont?: boolean;
+        loadCont?: boolean;
+        traCont?: boolean;
+        report?: boolean;
+        status?: boolean;
+    };
+    boardFilter?: 'ALL' | 'Có ván' | 'Không ván';
+    statusFilter?: 'ALL' | EastwoodContainerStatus;
 }
 
 export function formatEventDatetimeDisplay(isoDt: string | undefined | null): string {
@@ -1499,18 +1514,48 @@ export const EastwoodContainerService = {
     /**
      * Build 5-sheet Excel workbook matching REPORT CONTAINER_NGUYÊN NGOC PORT_EW template
      * in exact sheet order: HẠ CONT, LOAD CONT, TRẢ CONT, REPORT, TRẠNG THÁI.
-     * - REPORT uses live COUNTIF / SUMIF formulas linked to shift reportDate columns.
-     * - TRẠNG THÁI writes accurate web-computed values (including 904 baseline containers)
-     *   with live COUNTIF / SUM formulas in the summary box.
+     * - Embeds TVPL company logo at top of every sheet and centers titles across the table.
+     * - Supports selective export criteria (date range, sheet selection, boardFilter, statusFilter).
+     * - REPORT uses live COUNTIF / SUMIF formulas linked to shift reportDate columns (when detail sheets included).
+     * - TRẠNG THÁI places the summary box INSIDE the frozen top pane (rows 7..11, ySplit: 13)
+     *   so scrolling down keeps the full summary table & headers pinned in view.
      */
     async buildContainerReportWorkbook(
         events: EastwoodContainerEvent[],
-        options?: { fromDate?: string; toDate?: string }
+        options?: ContainerExportOptions
     ): Promise<any> {
         const ExcelJS = await import('exceljs');
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Cảng Nguyên Ngọc - Góc Nhỏ Tiện Ích';
         wb.created = new Date();
+
+        const includeHa = options?.sheets?.haCont !== false;
+        const includeLoad = options?.sheets?.loadCont !== false;
+        const includeTra = options?.sheets?.traCont !== false;
+        const includeReport = options?.sheets?.report !== false;
+        const includeStatus = options?.sheets?.status !== false;
+        const boardFilter = options?.boardFilter || 'ALL';
+        const statusFilter = options?.statusFilter || 'ALL';
+
+        const criteriaParts: string[] = [];
+        if (options?.fromDate || options?.toDate) {
+            criteriaParts.push(
+                `Kỳ báo cáo: ${options.fromDate ? formatIsoToDmy(options.fromDate) : 'Đầu kỳ'} → ${options.toDate ? formatIsoToDmy(options.toDate) : 'Hiện tại'}`
+            );
+        }
+        if (boardFilter !== 'ALL') {
+            criteriaParts.push(`Loại ván: ${boardFilter}`);
+        }
+        if (statusFilter !== 'ALL') {
+            const stLbl =
+                statusFilter === 'LOADED'
+                    ? 'Cont có hàng'
+                    : statusFilter === 'EMPTY_YARD'
+                        ? 'Cont rỗng (đã xá)'
+                        : 'Đã trả (hoàn tất)';
+            criteriaParts.push(`Trạng thái: ${stLbl}`);
+        }
+        const criteriaLabel = criteriaParts.join('  •  ');
 
         const isoToExcelDate = (iso: string | undefined | null): Date | string => {
             if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
@@ -1544,30 +1589,71 @@ export const EastwoodContainerService = {
             right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
         };
 
-        const addSheetBanner = (ws: any, title: string, subtitle: string, lastColLetter: string) => {
-            ws.mergeCells(`A1:${lastColLetter}1`);
-            ws.getCell('A1').value = 'CÔNG TY CỔ PHẦN DỊCH VỤ CẢNG NGUYÊN NGỌC';
-            ws.getCell('A1').font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF4A78C2' } };
+        let sharedLogoId: number | null = null;
+        if (COMPANY_LOGO_BASE64) {
+            try {
+                sharedLogoId = wb.addImage({
+                    base64: COMPANY_LOGO_BASE64,
+                    extension: 'jpeg'
+                });
+            } catch (err) {
+                console.warn('Could not register TVPL logo for Container workbook:', err);
+            }
+        }
 
-            ws.mergeCells(`A2:${lastColLetter}2`);
-            ws.getCell('A2').value = title;
-            ws.getCell('A2').font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF1E293B' } };
+        const addSheetBanner = (
+            ws: any,
+            title: string,
+            cargoSubtitle: string,
+            lastColLetter: string,
+            colCount: number,
+            logoRows = 5
+        ) => {
+            for (let r = 1; r <= logoRows; r++) {
+                ws.getRow(r).height = 18;
+            }
+            if (sharedLogoId !== null) {
+                try {
+                    const spanCols = Math.min(colCount - 0.4, Math.max(4.4, colCount * 0.48));
+                    const startCol = Math.max(0.2, (colCount - spanCols) / 2);
+                    ws.addImage(sharedLogoId, {
+                        tl: { col: startCol, row: 0.15 },
+                        br: { col: startCol + spanCols, row: logoRows - 0.15 },
+                        editAs: 'oneCell'
+                    } as any);
+                } catch (err) {
+                    console.warn('Could not embed TVPL logo on sheet:', err);
+                }
+            }
 
-            ws.getCell('A3').value = 'Khách hàng (Customer):';
-            ws.getCell('A3').font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF475569' } };
-            ws.getCell('C3').value = 'EAST WOOD';
-            ws.getCell('C3').font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
+            const titleRow = logoRows + 1;
+            const subRow = logoRows + 2;
+            const critRow = logoRows + 3;
 
-            ws.getCell('A4').value = 'Hàng hóa (Cargo):';
-            ws.getCell('A4').font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF475569' } };
-            ws.getCell('C4').value = subtitle;
-            ws.getCell('C4').font = { name: 'Calibri', size: 10.5, italic: true, color: { argb: 'FF475569' } };
+            ws.mergeCells(`A${titleRow}:${lastColLetter}${titleRow}`);
+            const tCell = ws.getCell(`A${titleRow}`);
+            tCell.value = title;
+            tCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF1E293B' } };
+            tCell.alignment = { horizontal: 'center', vertical: 'middle' };
+            ws.getRow(titleRow).height = 25;
 
-            ws.getRow(1).height = 20;
-            ws.getRow(2).height = 24;
-            ws.getRow(3).height = 19;
-            ws.getRow(4).height = 19;
-            ws.getRow(5).height = 8;
+            ws.mergeCells(`A${subRow}:${lastColLetter}${subRow}`);
+            const sCell = ws.getCell(`A${subRow}`);
+            sCell.value = `Khách hàng (Customer): EAST WOOD   •   Hàng hóa (Cargo): ${cargoSubtitle}`;
+            sCell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF475569' } };
+            sCell.alignment = { horizontal: 'center', vertical: 'middle' };
+            ws.getRow(subRow).height = 20;
+
+            ws.mergeCells(`A${critRow}:${lastColLetter}${critRow}`);
+            const cCell = ws.getCell(`A${critRow}`);
+            if (criteriaLabel) {
+                cCell.value = criteriaLabel;
+                cCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF4A78C2' } };
+                cCell.alignment = { horizontal: 'center', vertical: 'middle' };
+                ws.getRow(critRow).height = 18;
+            } else {
+                ws.getRow(critRow).height = 8;
+            }
         };
 
         const styleHeaderRow = (row: any, maxCol: number) => {
@@ -1591,7 +1677,7 @@ export const EastwoodContainerService = {
             }
         };
 
-        // Filter detail events by reportDate if range provided (exclude baseline opening records), sorted ascending chronologically
+        // Filter detail events by reportDate & boardFilter (exclude baseline opening records), sorted ascending chronologically
         const filterDetail = (flow: EastwoodContainerFlowType) =>
             events
                 .filter(e => {
@@ -1599,380 +1685,421 @@ export const EastwoodContainerService = {
                     if (e.flowType !== flow) return false;
                     if (options?.fromDate && e.reportDate < options.fromDate) return false;
                     if (options?.toDate && e.reportDate > options.toDate) return false;
+                    if (boardFilter !== 'ALL' && flow !== 'TRA_CONT' && (e.boardType || '') !== boardFilter) {
+                        return false;
+                    }
                     return true;
                 })
                 .sort((a, b) => (a.eventDatetime || '').localeCompare(b.eventDatetime || ''));
 
+        const filteredEventsForReport = events.filter(e => {
+            if (isBaselineContainerEvent(e)) return false;
+            if (boardFilter !== 'ALL' && e.flowType !== 'TRA_CONT' && (e.boardType || '') !== boardFilter) {
+                return false;
+            }
+            return true;
+        });
+
+        // Standard Detail Sheet Layout: Logo rows 1..5, Title row 6, Subtitle row 7, Criteria/Spacer row 8, Header row 9, Data row 10+
+        const DETAIL_HEADER_ROW = 9;
+        const DETAIL_DATA_START = 10;
+
         // =========================================================================
         // SHEET 1: HẠ CONT (Columns A..O matching template: D=Shift Date, G=ContNo, I=Weight, O=Datetime)
         // =========================================================================
-        const wsHa = wb.addWorksheet('HẠ CONT');
-        addSheetBanner(wsHa, 'BÁO CÁO HẠ CONTAINER (CONTAINER IN)', 'Viên gỗ nén container / Wood Pellets in container', 'O');
-        const haHeader = wsHa.getRow(6);
-        haHeader.values = [
-            'No.', 'Số Phiếu', 'Ngày thực tế', 'Date', 'Truck No.', 'Romooc',
-            'Container1No.', 'Seal1No.', 'Cargo weight (kgs)', 'Truck in', 'Truck out',
-            'Kho', 'Ván', 'REMARKS', 'Datetime'
-        ];
-        styleHeaderRow(haHeader, 15);
-        wsHa.views = [{ state: 'frozen', ySplit: 6 }];
-
-        const haEvents = filterDetail('HA_CONT');
-        haEvents.forEach((e, idx) => {
-            const rIdx = 7 + idx;
-            const dr = wsHa.getRow(rIdx);
-            const actualDt = isoToExcelDate(e.actualDate);
-            const shiftDt = isoToExcelDate(e.reportDate || e.actualDate);
-            const inFrac = timeToExcelFraction(e.weighInTime);
-            const outFrac = timeToExcelFraction(e.weighOutTime);
-            const fullDt = isoDateTimeToExcelDate(e.eventDatetime);
-
-            dr.values = [
-                idx + 1,
-                e.soPhieu || '',
-                actualDt,
-                shiftDt,
-                e.plateNumber || '',
-                e.romoocNo || '',
-                e.containerNo,
-                e.sealNo || '',
-                Number(e.netWeightKg) || 0,
-                inFrac,
-                outFrac,
-                e.sourceFactory || e.warehouseNote || '',
-                e.boardType || '',
-                e.remark || '',
-                { formula: `IF(AND(ISNUMBER(C${rIdx}),ISNUMBER(K${rIdx})),C${rIdx}+K${rIdx},"")`, result: fullDt || '' }
+        if (includeHa) {
+            const wsHa = wb.addWorksheet('HẠ CONT');
+            wsHa.columns = [
+                { width: 7 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 14 },
+                { width: 16 }, { width: 13 }, { width: 18 }, { width: 11 }, { width: 11 },
+                { width: 20 }, { width: 13 }, { width: 22 }, { width: 20 }
             ];
-            styleDataRow(dr, 15);
-            dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(3).numFmt = 'dd/mm/yyyy';
-            dr.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(4).numFmt = 'dd/mm/yyyy';
-            dr.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(7).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
-            dr.getCell(9).numFmt = '#,##0';
-            dr.getCell(9).alignment = { horizontal: 'right', vertical: 'middle' };
-            dr.getCell(10).numFmt = 'hh:mm:ss';
-            dr.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(11).numFmt = 'hh:mm:ss';
-            dr.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(15).numFmt = 'dd/mm/yyyy hh:mm:ss';
-            dr.getCell(15).alignment = { horizontal: 'center', vertical: 'middle' };
-        });
-        wsHa.columns = [
-            { width: 7 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 14 },
-            { width: 16 }, { width: 13 }, { width: 18 }, { width: 11 }, { width: 11 },
-            { width: 20 }, { width: 13 }, { width: 22 }, { width: 20 }
-        ];
+            addSheetBanner(wsHa, 'BÁO CÁO HẠ CONTAINER (CONTAINER IN)', 'Viên gỗ nén container / Wood Pellets in container', 'O', 15, 5);
+            const haHeader = wsHa.getRow(DETAIL_HEADER_ROW);
+            haHeader.values = [
+                'No.', 'Số Phiếu', 'Ngày thực tế', 'Date', 'Truck No.', 'Romooc',
+                'Container1No.', 'Seal1No.', 'Cargo weight (kgs)', 'Truck in', 'Truck out',
+                'Kho', 'Ván', 'REMARKS', 'Datetime'
+            ];
+            styleHeaderRow(haHeader, 15);
+            wsHa.views = [{ state: 'frozen', ySplit: DETAIL_HEADER_ROW }];
+
+            const haEvents = filterDetail('HA_CONT');
+            haEvents.forEach((e, idx) => {
+                const rIdx = DETAIL_DATA_START + idx;
+                const dr = wsHa.getRow(rIdx);
+                const actualDt = isoToExcelDate(e.actualDate);
+                const shiftDt = isoToExcelDate(e.reportDate || e.actualDate);
+                const inFrac = timeToExcelFraction(e.weighInTime);
+                const outFrac = timeToExcelFraction(e.weighOutTime);
+                const fullDt = isoDateTimeToExcelDate(e.eventDatetime);
+
+                dr.values = [
+                    idx + 1,
+                    e.soPhieu || '',
+                    actualDt,
+                    shiftDt,
+                    e.plateNumber || '',
+                    e.romoocNo || '',
+                    e.containerNo,
+                    e.sealNo || '',
+                    Number(e.netWeightKg) || 0,
+                    inFrac,
+                    outFrac,
+                    e.sourceFactory || e.warehouseNote || '',
+                    e.boardType || '',
+                    e.remark || '',
+                    { formula: `IF(AND(ISNUMBER(C${rIdx}),ISNUMBER(K${rIdx})),C${rIdx}+K${rIdx},"")`, result: fullDt || '' }
+                ];
+                styleDataRow(dr, 15);
+                dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(3).numFmt = 'dd/mm/yyyy';
+                dr.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(4).numFmt = 'dd/mm/yyyy';
+                dr.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(7).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
+                dr.getCell(9).numFmt = '#,##0';
+                dr.getCell(9).alignment = { horizontal: 'right', vertical: 'middle' };
+                dr.getCell(10).numFmt = 'hh:mm:ss';
+                dr.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(11).numFmt = 'hh:mm:ss';
+                dr.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(13).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(15).numFmt = 'dd/mm/yyyy hh:mm:ss';
+                dr.getCell(15).alignment = { horizontal: 'center', vertical: 'middle' };
+            });
+        }
 
         // =========================================================================
         // SHEET 2: LOAD CONT (Columns A..P matching template: B=Shift Date, E=ContID, I=weight, J=Actual Date, P=Datetime)
         // =========================================================================
-        const wsLoad = wb.addWorksheet('LOAD CONT');
-        addSheetBanner(wsLoad, 'BÁO CÁO LOAD CONTAINER LÊN SÀ LAN (CONTAINER LOAD)', 'Viên gỗ nén container / Wood Pellets in container', 'P');
-        const loadHeader = wsLoad.getRow(6);
-        loadHeader.values = [
-            'STT', 'Date', 'No ID.', 'Truck No.', 'ContainerID', 'Số Seal',
-            'Total weight', 'Truck weight', 'weight', 'Date (Thực tế)', 'Truck in', 'Truck out',
-            'Barge', 'Vessel', 'Remarks', 'Datetime'
-        ];
-        styleHeaderRow(loadHeader, 16);
-        wsLoad.views = [{ state: 'frozen', ySplit: 6 }];
-
-        const loadEvents = filterDetail('LOAD_CONT');
-        loadEvents.forEach((e, idx) => {
-            const rIdx = 7 + idx;
-            const dr = wsLoad.getRow(rIdx);
-            const shiftDt = isoToExcelDate(e.reportDate || e.actualDate);
-            const actualDt = isoToExcelDate(e.actualDate);
-            const inFrac = timeToExcelFraction(e.weighInTime);
-            const outFrac = timeToExcelFraction(e.weighOutTime);
-            const fullDt = isoDateTimeToExcelDate(e.eventDatetime);
-            const remarksCombined = [e.boardType, e.remark].filter(Boolean).join(' - ');
-
-            dr.values = [
-                idx + 1,
-                shiftDt,
-                e.soPhieu || '',
-                e.plateNumber || '',
-                e.containerNo,
-                e.sealNo || '',
-                Number(e.grossWeightKg) || 0,
-                Number(e.tareWeightKg) || 0,
-                Number(e.netWeightKg) || 0,
-                actualDt,
-                inFrac,
-                outFrac,
-                e.bargeInfo || '',
-                e.vesselName || '',
-                remarksCombined,
-                { formula: `IF(AND(ISNUMBER(J${rIdx}),ISNUMBER(L${rIdx})),J${rIdx}+L${rIdx},"")`, result: fullDt || '' }
+        if (includeLoad) {
+            const wsLoad = wb.addWorksheet('LOAD CONT');
+            wsLoad.columns = [
+                { width: 7 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 16 }, { width: 12 },
+                { width: 14 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 11 }, { width: 11 },
+                { width: 32 }, { width: 20 }, { width: 22 }, { width: 20 }
             ];
-            styleDataRow(dr, 16);
-            dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(2).numFmt = 'dd/mm/yyyy';
-            dr.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(5).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
-            dr.getCell(7).numFmt = '#,##0';
-            dr.getCell(7).alignment = { horizontal: 'right', vertical: 'middle' };
-            dr.getCell(8).numFmt = '#,##0';
-            dr.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
-            dr.getCell(9).numFmt = '#,##0';
-            dr.getCell(9).alignment = { horizontal: 'right', vertical: 'middle' };
-            dr.getCell(10).numFmt = 'dd/mm/yyyy';
-            dr.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(11).numFmt = 'hh:mm:ss';
-            dr.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(12).numFmt = 'hh:mm:ss';
-            dr.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(16).numFmt = 'dd/mm/yyyy hh:mm:ss';
-            dr.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
-        });
-        wsLoad.columns = [
-            { width: 7 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 16 }, { width: 12 },
-            { width: 14 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 11 }, { width: 11 },
-            { width: 32 }, { width: 20 }, { width: 22 }, { width: 20 }
-        ];
+            addSheetBanner(wsLoad, 'BÁO CÁO LOAD CONTAINER LÊN SÀ LAN (CONTAINER LOAD)', 'Viên gỗ nén container / Wood Pellets in container', 'P', 16, 5);
+            const loadHeader = wsLoad.getRow(DETAIL_HEADER_ROW);
+            loadHeader.values = [
+                'STT', 'Date', 'No ID.', 'Truck No.', 'ContainerID', 'Số Seal',
+                'Total weight', 'Truck weight', 'weight', 'Date (Thực tế)', 'Truck in', 'Truck out',
+                'Barge', 'Vessel', 'Remarks', 'Datetime'
+            ];
+            styleHeaderRow(loadHeader, 16);
+            wsLoad.views = [{ state: 'frozen', ySplit: DETAIL_HEADER_ROW }];
+
+            const loadEvents = filterDetail('LOAD_CONT');
+            loadEvents.forEach((e, idx) => {
+                const rIdx = DETAIL_DATA_START + idx;
+                const dr = wsLoad.getRow(rIdx);
+                const shiftDt = isoToExcelDate(e.reportDate || e.actualDate);
+                const actualDt = isoToExcelDate(e.actualDate);
+                const inFrac = timeToExcelFraction(e.weighInTime);
+                const outFrac = timeToExcelFraction(e.weighOutTime);
+                const fullDt = isoDateTimeToExcelDate(e.eventDatetime);
+                const remarksCombined = [e.boardType, e.remark].filter(Boolean).join(' - ');
+
+                dr.values = [
+                    idx + 1,
+                    shiftDt,
+                    e.soPhieu || '',
+                    e.plateNumber || '',
+                    e.containerNo,
+                    e.sealNo || '',
+                    Number(e.grossWeightKg) || 0,
+                    Number(e.tareWeightKg) || 0,
+                    Number(e.netWeightKg) || 0,
+                    actualDt,
+                    inFrac,
+                    outFrac,
+                    e.bargeInfo || '',
+                    e.vesselName || '',
+                    remarksCombined,
+                    { formula: `IF(AND(ISNUMBER(J${rIdx}),ISNUMBER(L${rIdx})),J${rIdx}+L${rIdx},"")`, result: fullDt || '' }
+                ];
+                styleDataRow(dr, 16);
+                dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(2).numFmt = 'dd/mm/yyyy';
+                dr.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(5).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
+                dr.getCell(7).numFmt = '#,##0';
+                dr.getCell(7).alignment = { horizontal: 'right', vertical: 'middle' };
+                dr.getCell(8).numFmt = '#,##0';
+                dr.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
+                dr.getCell(9).numFmt = '#,##0';
+                dr.getCell(9).alignment = { horizontal: 'right', vertical: 'middle' };
+                dr.getCell(10).numFmt = 'dd/mm/yyyy';
+                dr.getCell(10).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(11).numFmt = 'hh:mm:ss';
+                dr.getCell(11).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(12).numFmt = 'hh:mm:ss';
+                dr.getCell(12).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(16).numFmt = 'dd/mm/yyyy hh:mm:ss';
+                dr.getCell(16).alignment = { horizontal: 'center', vertical: 'middle' };
+            });
+        }
 
         // =========================================================================
         // SHEET 3: TRẢ CONT (Columns A..I matching template: B=Shift Date, E=Actual Date, H=ContainerNo, I=Datetime)
         // =========================================================================
-        const wsTra = wb.addWorksheet('TRẢ CONT');
-        addSheetBanner(wsTra, 'BÁO CÁO TRẢ CONTAINER RỖNG (CONTAINER OUT)', 'Viên gỗ nén / Wood pellets', 'I');
-        const traHeader = wsTra.getRow(6);
-        traHeader.values = [
-            'No', 'Date', 'ID', 'Truck No.', 'Date (Thực tế)', 'Truck in', 'Truck out', 'ContainerNo.', 'Datetime'
-        ];
-        styleHeaderRow(traHeader, 9);
-        wsTra.views = [{ state: 'frozen', ySplit: 6 }];
-
-        const traEvents = filterDetail('TRA_CONT');
-        traEvents.forEach((e, idx) => {
-            const rIdx = 7 + idx;
-            const dr = wsTra.getRow(rIdx);
-            const shiftDt = isoToExcelDate(e.reportDate || e.actualDate);
-            const actualDt = isoToExcelDate(e.actualDate);
-            const inFrac = timeToExcelFraction(e.weighInTime);
-            const outFrac = timeToExcelFraction(e.weighOutTime);
-            const fullDt = isoDateTimeToExcelDate(e.eventDatetime);
-            const truckDisplay = e.romoocNo ? `${e.plateNumber}/${e.romoocNo}` : (e.plateNumber || '');
-
-            dr.values = [
-                idx + 1,
-                shiftDt,
-                e.soPhieu || '',
-                truckDisplay,
-                actualDt,
-                inFrac,
-                outFrac,
-                e.containerNo,
-                { formula: `IF(AND(ISNUMBER(E${rIdx}),ISNUMBER(G${rIdx})),E${rIdx}+G${rIdx},"")`, result: fullDt || '' }
+        if (includeTra) {
+            const wsTra = wb.addWorksheet('TRẢ CONT');
+            wsTra.columns = [
+                { width: 7 }, { width: 14 }, { width: 14 }, { width: 22 }, { width: 15 },
+                { width: 11 }, { width: 11 }, { width: 16 }, { width: 20 }
             ];
-            styleDataRow(dr, 9);
-            dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(2).numFmt = 'dd/mm/yyyy';
-            dr.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(5).numFmt = 'dd/mm/yyyy';
-            dr.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(6).numFmt = 'hh:mm:ss';
-            dr.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(7).numFmt = 'hh:mm:ss';
-            dr.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(8).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
-            dr.getCell(9).numFmt = 'dd/mm/yyyy hh:mm:ss';
-            dr.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
-        });
-        wsTra.columns = [
-            { width: 7 }, { width: 14 }, { width: 14 }, { width: 22 }, { width: 15 },
-            { width: 11 }, { width: 11 }, { width: 16 }, { width: 20 }
-        ];
+            addSheetBanner(wsTra, 'BÁO CÁO TRẢ CONTAINER RỖNG (CONTAINER OUT)', 'Viên gỗ nén / Wood pellets', 'I', 9, 5);
+            const traHeader = wsTra.getRow(DETAIL_HEADER_ROW);
+            traHeader.values = [
+                'No', 'Date', 'ID', 'Truck No.', 'Date (Thực tế)', 'Truck in', 'Truck out', 'ContainerNo.', 'Datetime'
+            ];
+            styleHeaderRow(traHeader, 9);
+            wsTra.views = [{ state: 'frozen', ySplit: DETAIL_HEADER_ROW }];
+
+            const traEvents = filterDetail('TRA_CONT');
+            traEvents.forEach((e, idx) => {
+                const rIdx = DETAIL_DATA_START + idx;
+                const dr = wsTra.getRow(rIdx);
+                const shiftDt = isoToExcelDate(e.reportDate || e.actualDate);
+                const actualDt = isoToExcelDate(e.actualDate);
+                const inFrac = timeToExcelFraction(e.weighInTime);
+                const outFrac = timeToExcelFraction(e.weighOutTime);
+                const fullDt = isoDateTimeToExcelDate(e.eventDatetime);
+                const truckDisplay = e.romoocNo ? `${e.plateNumber}/${e.romoocNo}` : (e.plateNumber || '');
+
+                dr.values = [
+                    idx + 1,
+                    shiftDt,
+                    e.soPhieu || '',
+                    truckDisplay,
+                    actualDt,
+                    inFrac,
+                    outFrac,
+                    e.containerNo,
+                    { formula: `IF(AND(ISNUMBER(E${rIdx}),ISNUMBER(G${rIdx})),E${rIdx}+G${rIdx},"")`, result: fullDt || '' }
+                ];
+                styleDataRow(dr, 9);
+                dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(2).numFmt = 'dd/mm/yyyy';
+                dr.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(5).numFmt = 'dd/mm/yyyy';
+                dr.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(6).numFmt = 'hh:mm:ss';
+                dr.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(7).numFmt = 'hh:mm:ss';
+                dr.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(8).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
+                dr.getCell(9).numFmt = 'dd/mm/yyyy hh:mm:ss';
+                dr.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
+            });
+        }
 
         // =========================================================================
         // SHEET 4: REPORT (Live COUNTIF / SUMIF formulas linked to HẠ CONT, TRẢ CONT, LOAD CONT by Shift Date)
         // =========================================================================
-        const reportData = computeContainerDailyReport(events, options);
-        const sortedReportRows = [...reportData.rows].sort((a, b) => a.reportDate.localeCompare(b.reportDate));
-        const wsReport = wb.addWorksheet('REPORT');
-        addSheetBanner(
-            wsReport,
-            'BÁO CÁO NHẬP - XUẤT CONT (DAILY IMPORTED - EXPORTED REPORT)',
-            'Tính theo Ngày báo cáo ca (06:00 sáng hôm nay -> 05:59 sáng hôm sau)',
-            'E'
-        );
-        const repHeader = wsReport.getRow(6);
-        repHeader.values = ['Date', 'Container IN', 'Container OUT', 'CONTAINER LOAD', 'KL LOAD SALAN'];
-        styleHeaderRow(repHeader, 5);
-        wsReport.views = [{ state: 'frozen', ySplit: 6 }];
-
-        sortedReportRows.forEach((r, idx) => {
-            const rIdx = 7 + idx;
-            const dr = wsReport.getRow(rIdx);
-            dr.values = [
-                isoToExcelDate(r.reportDate),
-                { formula: `COUNTIF('HẠ CONT'!$D:$D,REPORT!A${rIdx})`, result: r.containerIn },
-                { formula: `COUNTIF('TRẢ CONT'!$B:$B,REPORT!A${rIdx})`, result: r.containerOut },
-                { formula: `COUNTIF('LOAD CONT'!$B:$B,REPORT!A${rIdx})`, result: r.containerLoad },
-                { formula: `SUMIF('LOAD CONT'!$B:$B,REPORT!A${rIdx},'LOAD CONT'!$I:$I)`, result: r.loadWeightKg }
+        if (includeReport) {
+            const reportData = computeContainerDailyReport(filteredEventsForReport, {
+                fromDate: options?.fromDate,
+                toDate: options?.toDate
+            });
+            const sortedReportRows = [...reportData.rows].sort((a, b) => a.reportDate.localeCompare(b.reportDate));
+            const wsReport = wb.addWorksheet('REPORT');
+            wsReport.columns = [
+                { width: 16 }, { width: 18 }, { width: 18 }, { width: 20 }, { width: 22 }
             ];
-            styleDataRow(dr, 5);
-            dr.getCell(1).numFmt = 'dd/mm/yyyy';
-            dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            for (let c = 2; c <= 5; c++) {
-                dr.getCell(c).numFmt = '#,##0';
-                dr.getCell(c).alignment = { horizontal: 'right', vertical: 'middle' };
-            }
-        });
+            addSheetBanner(
+                wsReport,
+                'BÁO CÁO NHẬP - XUẤT CONT (DAILY REPORT)',
+                'Tính theo Ngày báo cáo ca (06:00 sáng hôm nay → 05:59 sáng hôm sau)',
+                'E',
+                5,
+                5
+            );
+            const repHeader = wsReport.getRow(DETAIL_HEADER_ROW);
+            repHeader.values = ['Date', 'Container IN', 'Container OUT', 'CONTAINER LOAD', 'KL LOAD SALAN'];
+            styleHeaderRow(repHeader, 5);
+            wsReport.views = [{ state: 'frozen', ySplit: DETAIL_HEADER_ROW }];
 
-        const totalRowIdx = 7 + sortedReportRows.length;
-        const repTotal = wsReport.getRow(totalRowIdx);
-        const lastDataRowIdx = totalRowIdx - 1;
-        repTotal.values = sortedReportRows.length > 0
-            ? [
-                'TỔNG CỘNG',
-                { formula: `SUM(B7:B${lastDataRowIdx})`, result: reportData.totalIn },
-                { formula: `SUM(C7:C${lastDataRowIdx})`, result: reportData.totalOut },
-                { formula: `SUM(D7:D${lastDataRowIdx})`, result: reportData.totalLoad },
-                { formula: `SUM(E7:E${lastDataRowIdx})`, result: reportData.totalLoadWeightKg }
-            ]
-            : ['TỔNG CỘNG', 0, 0, 0, 0];
-        repTotal.height = 24;
-        for (let c = 1; c <= 5; c++) {
-            const cell = repTotal.getCell(c);
-            cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E293B' } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2ECFC' } };
-            cell.border = thinBorder;
-            cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'center' : 'right' };
-            if (c >= 2) cell.numFmt = '#,##0';
-        }
-        wsReport.columns = [
-            { width: 16 }, { width: 18 }, { width: 18 }, { width: 20 }, { width: 22 }
-        ];
-
-        // =========================================================================
-        // SHEET 5: TRẠNG THÁI (Web-computed actual datetimes + live COUNTIF / SUM summary box in H6:I10)
-        // =========================================================================
-        const statusData = computeContainerStatuses(events);
-        const wsStatus = wb.addWorksheet('TRẠNG THÁI');
-        addSheetBanner(wsStatus, 'TRẠNG THÁI BÃI CONTAINER (THEO NGÀY GIỜ THỰC TẾ)', 'Viên gỗ nén / Wood pellets', 'I');
-
-        const stHeader = wsStatus.getRow(6);
-        stHeader.getCell(1).value = 'STT';
-        stHeader.getCell(2).value = 'ContainerNo.';
-        stHeader.getCell(3).value = 'Hạ cont';
-        stHeader.getCell(4).value = 'Load cont';
-        stHeader.getCell(5).value = 'Trả cont';
-        stHeader.getCell(6).value = 'Trạng thái cont';
-        stHeader.getCell(7).value = 'Ván / Tàu';
-        styleHeaderRow(stHeader, 7);
-        wsStatus.views = [{ state: 'frozen', ySplit: 6 }];
-
-        const baselineKeySet = new Set(
-            events
-                .filter(isBaselineContainerEvent)
-                .map(e => `${e.flowType}|${normalizeContainerToken(e.containerNo)}|${e.eventDatetime}`)
-        );
-        const formatStatusTimestampCell = (
-            flow: EastwoodContainerFlowType,
-            contNo: string,
-            isoDt: string
-        ): Date | string => {
-            if (!isoDt) return '';
-            if (baselineKeySet.has(`${flow}|${normalizeContainerToken(contNo)}|${isoDt}`)) {
-                return `Tồn đầu (${formatIsoToDmy(isoDt.slice(0, 10))})`;
-            }
-            return isoDateTimeToExcelDate(isoDt);
-        };
-
-        statusData.rows.forEach((r, idx) => {
-            const rIdx = 7 + idx;
-            const dr = wsStatus.getRow(rIdx);
-            const haVal = formatStatusTimestampCell('HA_CONT', r.containerNo, r.latestHaContDatetime);
-            const loadVal = formatStatusTimestampCell('LOAD_CONT', r.containerNo, r.latestLoadContDatetime);
-            const traVal = formatStatusTimestampCell('TRA_CONT', r.containerNo, r.latestTraContDatetime);
-            const extraInfo = [r.latestBoardType, r.latestVesselName || r.latestBargeInfo].filter(Boolean).join(' • ');
-
-            dr.getCell(1).value = idx + 1;
-            dr.getCell(2).value = r.containerNo;
-            dr.getCell(3).value = haVal;
-            dr.getCell(4).value = loadVal;
-            dr.getCell(5).value = traVal;
-            dr.getCell(6).value = r.statusLabel;
-            dr.getCell(7).value = extraInfo;
-
-            styleDataRow(dr, 7);
-            dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-            dr.getCell(2).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
-            [3, 4, 5].forEach(c => {
-                const cell = dr.getCell(c);
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                if (cell.value instanceof Date) {
-                    cell.numFmt = 'dd/mm/yyyy hh:mm:ss';
-                } else if (typeof cell.value === 'string' && cell.value.startsWith('Tồn đầu')) {
-                    cell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF64748B' } };
+            sortedReportRows.forEach((r, idx) => {
+                const rIdx = DETAIL_DATA_START + idx;
+                const dr = wsReport.getRow(rIdx);
+                dr.values = [
+                    isoToExcelDate(r.reportDate),
+                    includeHa ? { formula: `COUNTIF('HẠ CONT'!$D:$D,REPORT!A${rIdx})`, result: r.containerIn } : r.containerIn,
+                    includeTra ? { formula: `COUNTIF('TRẢ CONT'!$B:$B,REPORT!A${rIdx})`, result: r.containerOut } : r.containerOut,
+                    includeLoad ? { formula: `COUNTIF('LOAD CONT'!$B:$B,REPORT!A${rIdx})`, result: r.containerLoad } : r.containerLoad,
+                    includeLoad ? { formula: `SUMIF('LOAD CONT'!$B:$B,REPORT!A${rIdx},'LOAD CONT'!$I:$I)`, result: r.loadWeightKg } : r.loadWeightKg
+                ];
+                styleDataRow(dr, 5);
+                dr.getCell(1).numFmt = 'dd/mm/yyyy';
+                dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                for (let c = 2; c <= 5; c++) {
+                    dr.getCell(c).numFmt = '#,##0';
+                    dr.getCell(c).alignment = { horizontal: 'right', vertical: 'middle' };
                 }
             });
-            dr.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-            if (r.status === 'LOADED') {
-                dr.getCell(6).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF4A78C2' } };
-            } else if (r.status === 'EMPTY_YARD') {
-                dr.getCell(6).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFB45309' } };
-            } else {
-                dr.getCell(6).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0D9488' } };
-            }
-        });
 
-        // Summary box in I6:J10 (template-matched side summary table with live COUNTIF & SUM formulas)
-        const lastStatusRow = Math.max(7, 6 + statusData.rows.length);
-        const sumHeaderCell1 = wsStatus.getCell('I6');
-        const sumHeaderCell2 = wsStatus.getCell('J6');
-        sumHeaderCell1.value = 'Trạng thái container';
-        sumHeaderCell2.value = 'Số Lượng';
-        [sumHeaderCell1, sumHeaderCell2].forEach(cell => {
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4A78C2' } };
-            cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
-            cell.alignment = { vertical: 'middle', horizontal: 'center' };
-            cell.border = thinBorder;
-        });
-
-        const summarySpecs: Array<{ row: number; label: string; formula: string; result: number; isTotal?: boolean }> = [
-            { row: 7, label: 'Cont có hàng', formula: `COUNTIF($F$7:$F$${lastStatusRow},"Cont có hàng")`, result: statusData.summary.loadedCount },
-            { row: 8, label: 'Cont rỗng', formula: `COUNTIF($F$7:$F$${lastStatusRow},"Đang nằm bãi (đã xá)")`, result: statusData.summary.emptyCount },
-            { row: 9, label: 'Đã trả', formula: `COUNTIF($F$7:$F$${lastStatusRow},"Đã hoàn tất")`, result: statusData.summary.returnedCount },
-            { row: 10, label: 'Tổng', formula: 'SUM(J7:J9)', result: statusData.summary.totalTracked, isTotal: true }
-        ];
-        summarySpecs.forEach(s => {
-            const lblCell = wsStatus.getCell(`I${s.row}`);
-            const valCell = wsStatus.getCell(`J${s.row}`);
-            lblCell.value = s.label;
-            valCell.value = { formula: s.formula, result: s.result };
-            [lblCell, valCell].forEach(cell => {
+            const totalRowIdx = DETAIL_DATA_START + sortedReportRows.length;
+            const repTotal = wsReport.getRow(totalRowIdx);
+            const lastDataRowIdx = totalRowIdx - 1;
+            repTotal.values = sortedReportRows.length > 0
+                ? [
+                    'TỔNG CỘNG',
+                    { formula: `SUM(B${DETAIL_DATA_START}:B${lastDataRowIdx})`, result: reportData.totalIn },
+                    { formula: `SUM(C${DETAIL_DATA_START}:C${lastDataRowIdx})`, result: reportData.totalOut },
+                    { formula: `SUM(D${DETAIL_DATA_START}:D${lastDataRowIdx})`, result: reportData.totalLoad },
+                    { formula: `SUM(E${DETAIL_DATA_START}:E${lastDataRowIdx})`, result: reportData.totalLoadWeightKg }
+                ]
+                : ['TỔNG CỘNG', 0, 0, 0, 0];
+            repTotal.height = 24;
+            for (let c = 1; c <= 5; c++) {
+                const cell = repTotal.getCell(c);
+                cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E293B' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2ECFC' } };
                 cell.border = thinBorder;
-                cell.font = { name: 'Calibri', size: 10.5, bold: Boolean(s.isTotal) || cell === valCell, color: { argb: 'FF1E293B' } };
-                if (s.isTotal) {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2ECFC' } };
+                cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'center' : 'right' };
+                if (c >= 2) cell.numFmt = '#,##0';
+            }
+        }
+
+        // =========================================================================
+        // SHEET 5: TRẠNG THÁI (Logo + Centered Title + Summary Box PINNED inside frozen pane ySplit: 14!)
+        // =========================================================================
+        if (includeStatus) {
+            const fullStatusData = computeContainerStatuses(events);
+            const filteredStatusRows = fullStatusData.rows.filter(r => {
+                if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+                if (boardFilter !== 'ALL' && (r.latestBoardType || '') !== boardFilter) return false;
+                return true;
+            });
+
+            const wsStatus = wb.addWorksheet('TRẠNG THÁI');
+            wsStatus.columns = [
+                { width: 7 }, { width: 17 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 24 }, { width: 26 }
+            ];
+            // Rows 1..4: Logo, Row 5: Title, Row 6: Subtitle, Row 7: Criteria/Spacer
+            addSheetBanner(wsStatus, 'TRẠNG THÁI BÃI CONTAINER (THEO NGÀY GIỜ THỰC TẾ)', 'Viên gỗ nén / Wood pellets', 'G', 7, 4);
+
+            // Rows 8..12: PINNED Summary Table (centered across C8:E12, stays 100% visible when scrolling down!)
+            const STATUS_HEADER_ROW = 14;
+            const STATUS_DATA_START = 15;
+            const lastStatusRow = Math.max(STATUS_DATA_START, STATUS_DATA_START + filteredStatusRows.length - 1);
+
+            wsStatus.mergeCells('C8:D8');
+            const sumHeaderCell1 = wsStatus.getCell('C8');
+            const sumHeaderCell2 = wsStatus.getCell('E8');
+            sumHeaderCell1.value = 'Trạng thái container';
+            sumHeaderCell2.value = 'Số Lượng';
+            wsStatus.getRow(8).height = 22;
+            ['C8', 'D8', 'E8'].forEach(addr => {
+                const cell = wsStatus.getCell(addr);
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4A78C2' } };
+                cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                cell.border = thinBorder;
+            });
+
+            const countByStatus = {
+                loaded: filteredStatusRows.filter(r => r.status === 'LOADED').length,
+                empty: filteredStatusRows.filter(r => r.status === 'EMPTY_YARD').length,
+                returned: filteredStatusRows.filter(r => r.status === 'RETURNED').length,
+                total: filteredStatusRows.length
+            };
+
+            const summarySpecs: Array<{ row: number; label: string; formula: string; result: number; isTotal?: boolean }> = [
+                { row: 9, label: 'Cont có hàng', formula: `COUNTIF($F$${STATUS_DATA_START}:$F$${lastStatusRow},"Cont có hàng")`, result: countByStatus.loaded },
+                { row: 10, label: 'Cont rỗng', formula: `COUNTIF($F$${STATUS_DATA_START}:$F$${lastStatusRow},"Đang nằm bãi (đã xá)")`, result: countByStatus.empty },
+                { row: 11, label: 'Đã trả', formula: `COUNTIF($F$${STATUS_DATA_START}:$F$${lastStatusRow},"Đã hoàn tất")`, result: countByStatus.returned },
+                { row: 12, label: 'Tổng', formula: 'SUM(E9:E11)', result: countByStatus.total, isTotal: true }
+            ];
+            summarySpecs.forEach(s => {
+                wsStatus.mergeCells(`C${s.row}:D${s.row}`);
+                wsStatus.getRow(s.row).height = 20;
+                const lblCell = wsStatus.getCell(`C${s.row}`);
+                const valCell = wsStatus.getCell(`E${s.row}`);
+                lblCell.value = s.label;
+                valCell.value = { formula: s.formula, result: s.result };
+                [`C${s.row}`, `D${s.row}`, `E${s.row}`].forEach(addr => {
+                    const cell = wsStatus.getCell(addr);
+                    cell.border = thinBorder;
+                    cell.font = { name: 'Calibri', size: 10.5, bold: Boolean(s.isTotal) || addr.startsWith('E'), color: { argb: 'FF1E293B' } };
+                    if (s.isTotal) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2ECFC' } };
+                    }
+                });
+                lblCell.alignment = { vertical: 'middle', horizontal: 'left' };
+                valCell.alignment = { vertical: 'middle', horizontal: 'right' };
+                valCell.numFmt = '#,##0';
+            });
+
+            wsStatus.getRow(13).height = 8;
+
+            // Row 14: Main Table Header & Freeze Panes (ySplit: 14 keeps Logo + Title + Summary Box + Table Header pinned!)
+            const stHeader = wsStatus.getRow(STATUS_HEADER_ROW);
+            stHeader.values = ['STT', 'ContainerNo.', 'Hạ cont', 'Load cont', 'Trả cont', 'Trạng thái cont', 'Ván / Tàu'];
+            styleHeaderRow(stHeader, 7);
+            wsStatus.views = [{ state: 'frozen', ySplit: STATUS_HEADER_ROW }];
+
+            const baselineKeySet = new Set(
+                events
+                    .filter(isBaselineContainerEvent)
+                    .map(e => `${e.flowType}|${normalizeContainerToken(e.containerNo)}|${e.eventDatetime}`)
+            );
+            const formatStatusTimestampCell = (
+                flow: EastwoodContainerFlowType,
+                contNo: string,
+                isoDt: string
+            ): Date | string => {
+                if (!isoDt) return '';
+                if (baselineKeySet.has(`${flow}|${normalizeContainerToken(contNo)}|${isoDt}`)) {
+                    return `Tồn đầu (${formatIsoToDmy(isoDt.slice(0, 10))})`;
+                }
+                return isoDateTimeToExcelDate(isoDt);
+            };
+
+            filteredStatusRows.forEach((r, idx) => {
+                const rIdx = STATUS_DATA_START + idx;
+                const dr = wsStatus.getRow(rIdx);
+                const haVal = formatStatusTimestampCell('HA_CONT', r.containerNo, r.latestHaContDatetime);
+                const loadVal = formatStatusTimestampCell('LOAD_CONT', r.containerNo, r.latestLoadContDatetime);
+                const traVal = formatStatusTimestampCell('TRA_CONT', r.containerNo, r.latestTraContDatetime);
+                const extraInfo = [r.latestBoardType, r.latestVesselName || r.latestBargeInfo].filter(Boolean).join(' • ');
+
+                dr.values = [idx + 1, r.containerNo, haVal, loadVal, traVal, r.statusLabel, extraInfo];
+                styleDataRow(dr, 7);
+                dr.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+                dr.getCell(2).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF1E293B' } };
+                [3, 4, 5].forEach(c => {
+                    const cell = dr.getCell(c);
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    if (cell.value instanceof Date) {
+                        cell.numFmt = 'dd/mm/yyyy hh:mm:ss';
+                    } else if (typeof cell.value === 'string' && cell.value.startsWith('Tồn đầu')) {
+                        cell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF64748B' } };
+                    }
+                });
+                dr.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+                if (r.status === 'LOADED') {
+                    dr.getCell(6).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF4A78C2' } };
+                } else if (r.status === 'EMPTY_YARD') {
+                    dr.getCell(6).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFB45309' } };
+                } else {
+                    dr.getCell(6).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0D9488' } };
                 }
             });
-            lblCell.alignment = { vertical: 'middle', horizontal: 'left' };
-            valCell.alignment = { vertical: 'middle', horizontal: 'right' };
-            valCell.numFmt = '#,##0';
-        });
-
-        wsStatus.columns = [
-            { width: 7 }, { width: 17 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 24 }, { width: 26 },
-            { width: 4 }, { width: 22 }, { width: 13 }
-        ];
+        }
 
         return wb;
     },
 
     /**
-     * Export & download 5-sheet Eastwood Container Excel report.
+     * Export & download Eastwood Container Excel report with optional criteria.
      */
     async exportContainerReportExcel(
         events: EastwoodContainerEvent[],
-        options?: { fromDate?: string; toDate?: string }
+        options?: ContainerExportOptions
     ): Promise<void> {
         const wb = await this.buildContainerReportWorkbook(events, options);
         const outBuffer = await wb.xlsx.writeBuffer();

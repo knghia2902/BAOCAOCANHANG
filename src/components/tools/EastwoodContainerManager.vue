@@ -55,6 +55,38 @@ const pageSize = 50;
 const historyExcelInputRef = ref<HTMLInputElement | null>(null);
 const scaleFileInputRef = ref<HTMLInputElement | null>(null);
 
+// Export Criteria Modal state
+const showExportModal = ref(false);
+const exportCriteria = ref<{
+    fromDate: string;
+    toDate: string;
+    sheets: {
+        haCont: boolean;
+        loadCont: boolean;
+        traCont: boolean;
+        report: boolean;
+        status: boolean;
+    };
+    boardFilter: 'ALL' | 'Có ván' | 'Không ván';
+    statusFilter: 'ALL' | EastwoodContainerStatus;
+}>({
+    fromDate: '',
+    toDate: '',
+    sheets: {
+        haCont: true,
+        loadCont: true,
+        traCont: true,
+        report: true,
+        status: true
+    },
+    boardFilter: 'ALL',
+    statusFilter: 'ALL'
+});
+
+const selectedExportSheetCount = computed(() =>
+    Object.values(exportCriteria.value.sheets).filter(Boolean).length
+);
+
 // Edit modal state
 const showEditModal = ref(false);
 const editingEvent = ref<EastwoodContainerEvent | null>(null);
@@ -347,18 +379,73 @@ async function handleScaleFilesSelected(e: Event) {
     }
 }
 
+function openExportModal() {
+    if (!canExport.value) {
+        addToast('Bạn không có quyền xuất Excel!', 'error');
+        return;
+    }
+    exportCriteria.value.fromDate = fromDate.value;
+    exportCriteria.value.toDate = toDate.value;
+    exportCriteria.value.statusFilter = statusFilter.value;
+    showExportModal.value = true;
+}
+
+function applyExportDatePreset(preset: 'all' | 'today' | '7d' | 'month' | 'cycle26') {
+    const now = new Date();
+    const toYmd = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const todayYmd = toYmd(now);
+
+    if (preset === 'all') {
+        exportCriteria.value.fromDate = '';
+        exportCriteria.value.toDate = '';
+    } else if (preset === 'today') {
+        exportCriteria.value.fromDate = todayYmd;
+        exportCriteria.value.toDate = todayYmd;
+    } else if (preset === '7d') {
+        const start = new Date(now);
+        start.setDate(start.getDate() - 6);
+        exportCriteria.value.fromDate = toYmd(start);
+        exportCriteria.value.toDate = todayYmd;
+    } else if (preset === 'month') {
+        const start = new Date(now.getFullYear(), now.getMonth(), 1);
+        exportCriteria.value.fromDate = toYmd(start);
+        exportCriteria.value.toDate = todayYmd;
+    } else if (preset === 'cycle26') {
+        const day = now.getDate();
+        const start =
+            day >= 26
+                ? new Date(now.getFullYear(), now.getMonth(), 26)
+                : new Date(now.getFullYear(), now.getMonth() - 1, 26);
+        const end =
+            day >= 26
+                ? new Date(now.getFullYear(), now.getMonth() + 1, 25)
+                : new Date(now.getFullYear(), now.getMonth(), 25);
+        exportCriteria.value.fromDate = toYmd(start);
+        exportCriteria.value.toDate = toYmd(end);
+    }
+}
+
 async function handleExportExcel() {
     if (!canExport.value) {
         addToast('Bạn không có quyền xuất Excel!', 'error');
         return;
     }
+    if (selectedExportSheetCount.value === 0) {
+        addToast('Vui lòng chọn ít nhất 1 sheet để xuất báo cáo!', 'info');
+        return;
+    }
     exportingExcel.value = true;
     try {
         await EastwoodContainerService.exportContainerReportExcel(events.value, {
-            fromDate: fromDate.value || undefined,
-            toDate: toDate.value || undefined
+            fromDate: exportCriteria.value.fromDate || undefined,
+            toDate: exportCriteria.value.toDate || undefined,
+            sheets: { ...exportCriteria.value.sheets },
+            boardFilter: exportCriteria.value.boardFilter,
+            statusFilter: exportCriteria.value.statusFilter
         });
-        addToast('Đã xuất báo cáo Container Eastwood (5 sheet)!', 'success');
+        showExportModal.value = false;
+        addToast(`Đã xuất báo cáo Container Eastwood (${selectedExportSheetCount.value} sheet)!`, 'success');
     } catch (err: any) {
         addToast('Lỗi xuất Excel Container: ' + (err?.message || err), 'error');
     } finally {
@@ -590,7 +677,7 @@ onMounted(() => {
                         v-if="canExport"
                         type="button"
                         :disabled="exportingExcel || events.length === 0"
-                        @click="handleExportExcel"
+                        @click="openExportModal"
                         class="h-7 px-3 bg-primary text-white border border-primary text-xs font-bold rounded-[8px] hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                         <span class="material-symbols-outlined text-sm">download</span>
@@ -1215,6 +1302,136 @@ onMounted(() => {
                             {{ savingBaseline ? 'Đang lưu...' : `Lưu tồn đầu (${baselineParsedContainers.length})` }}
                         </button>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Export Report Criteria Modal (Chọn tiêu chí báo cáo Excel) -->
+        <div
+            v-if="showExportModal"
+            class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+            @click.self="showExportModal = false"
+        >
+            <div class="bg-white rounded-[2rem] p-6 w-full max-w-xl border border-primary/10 shadow-xl flex flex-col gap-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-xl font-display font-black text-[#1e293b]">Chọn tiêu chí xuất báo cáo</h3>
+                        <p class="text-xs font-semibold text-slate-500 mt-0.5">
+                            Tùy chỉnh khoảng ngày, các sheet cần xuất, loại ván và trạng thái bãi trước khi tải file Excel.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showExportModal = false"
+                        class="size-10 bg-[#f1f5f9] rounded-full flex items-center justify-center text-gray-400 hover:text-red-400 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0"
+                    >
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+
+                <!-- 1. Date Range & Quick Presets -->
+                <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-500">1. Khoảng ngày báo cáo ca</span>
+                        <div class="flex flex-wrap gap-1">
+                            <button type="button" @click="applyExportDatePreset('all')" class="px-2 py-0.5 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 hover:text-primary text-xs font-bold text-slate-600 cursor-pointer">Tất cả</button>
+                            <button type="button" @click="applyExportDatePreset('today')" class="px-2 py-0.5 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 hover:text-primary text-xs font-bold text-slate-600 cursor-pointer">Hôm nay</button>
+                            <button type="button" @click="applyExportDatePreset('7d')" class="px-2 py-0.5 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 hover:text-primary text-xs font-bold text-slate-600 cursor-pointer">7 ngày</button>
+                            <button type="button" @click="applyExportDatePreset('month')" class="px-2 py-0.5 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 hover:text-primary text-xs font-bold text-slate-600 cursor-pointer">Tháng này</button>
+                            <button type="button" @click="applyExportDatePreset('cycle26')" class="px-2 py-0.5 rounded-xl bg-[#f1f5f9] hover:bg-primary/10 hover:text-primary text-xs font-bold text-slate-600 cursor-pointer">Chu kỳ 26–25</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="flex flex-col gap-1 text-xs font-bold text-slate-500">
+                            <span>Từ ngày</span>
+                            <input
+                                v-model="exportCriteria.fromDate"
+                                type="date"
+                                class="px-3 py-2 bg-[#f1f5f9] rounded-2xl text-sm font-bold text-[#1e293b] focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            />
+                        </label>
+                        <label class="flex flex-col gap-1 text-xs font-bold text-slate-500">
+                            <span>Đến ngày</span>
+                            <input
+                                v-model="exportCriteria.toDate"
+                                type="date"
+                                class="px-3 py-2 bg-[#f1f5f9] rounded-2xl text-sm font-bold text-[#1e293b] focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            />
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 2. Sheet Selection -->
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-bold text-slate-500">2. Chọn các sheet cần xuất</span>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-bold">
+                        <label class="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#f1f5f9] cursor-pointer hover:bg-primary/5">
+                            <input v-model="exportCriteria.sheets.haCont" type="checkbox" class="accent-primary size-4" />
+                            <span>HẠ CONT</span>
+                        </label>
+                        <label class="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#f1f5f9] cursor-pointer hover:bg-primary/5">
+                            <input v-model="exportCriteria.sheets.loadCont" type="checkbox" class="accent-primary size-4" />
+                            <span>LOAD CONT</span>
+                        </label>
+                        <label class="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#f1f5f9] cursor-pointer hover:bg-primary/5">
+                            <input v-model="exportCriteria.sheets.traCont" type="checkbox" class="accent-primary size-4" />
+                            <span>TRẢ CONT</span>
+                        </label>
+                        <label class="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#f1f5f9] cursor-pointer hover:bg-primary/5">
+                            <input v-model="exportCriteria.sheets.report" type="checkbox" class="accent-primary size-4" />
+                            <span>REPORT</span>
+                        </label>
+                        <label class="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#f1f5f9] cursor-pointer hover:bg-primary/5">
+                            <input v-model="exportCriteria.sheets.status" type="checkbox" class="accent-primary size-4" />
+                            <span>TRẠNG THÁI</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 3. Board & Status Filters -->
+                <div class="grid grid-cols-2 gap-3 text-xs font-bold">
+                    <label class="flex flex-col gap-1 text-slate-500">
+                        <span>3. Lọc loại ván</span>
+                        <select
+                            v-model="exportCriteria.boardFilter"
+                            class="px-3 py-2 bg-[#f1f5f9] rounded-2xl text-sm font-bold text-[#1e293b] focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        >
+                            <option value="ALL">Tất cả (Có &amp; Không ván)</option>
+                            <option value="Có ván">Chỉ Có ván</option>
+                            <option value="Không ván">Chỉ Không ván</option>
+                        </select>
+                    </label>
+                    <label class="flex flex-col gap-1 text-slate-500">
+                        <span>4. Lọc sheet Trạng thái</span>
+                        <select
+                            v-model="exportCriteria.statusFilter"
+                            class="px-3 py-2 bg-[#f1f5f9] rounded-2xl text-sm font-bold text-[#1e293b] focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        >
+                            <option value="ALL">Tất cả trạng thái</option>
+                            <option value="LOADED">Chỉ Cont có hàng</option>
+                            <option value="EMPTY_YARD">Chỉ Cont rỗng (đã xá)</option>
+                            <option value="RETURNED">Chỉ Đã trả (hoàn tất)</option>
+                        </select>
+                    </label>
+                </div>
+
+                <!-- Footer -->
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="showExportModal = false"
+                        class="px-4 py-2 bg-white border border-primary/10 hover:border-primary text-primary font-bold rounded-2xl text-sm hover:bg-primary/5 active:scale-95 transition-all cursor-pointer"
+                    >
+                        Hủy
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="exportingExcel || selectedExportSheetCount === 0"
+                        @click="handleExportExcel"
+                        class="px-5 py-2 bg-primary text-white font-bold rounded-full text-sm shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all cursor-pointer disabled:opacity-40"
+                    >
+                        {{ exportingExcel ? 'Đang xuất...' : `Xuất báo cáo (${selectedExportSheetCount} sheet)` }}
+                    </button>
                 </div>
             </div>
         </div>
