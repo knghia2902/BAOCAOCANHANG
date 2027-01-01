@@ -526,7 +526,40 @@ describe('EastwoodContainerService', () => {
         const fStatus = filteredWb.getWorksheet('TRẠNG THÁI');
         expect(fStatus.getCell('B15').value).toBe('TTLU2975023');
         expect(fStatus.getCell('B16').value).toBeNull();
-    }, 15000);
+
+        // Custom column template: reorder & hide columns and verify dynamic formula column-letter shift
+        const customTemplate = EastwoodContainerService.getDefaultContainerReportTemplate();
+        // Put reportDate as column A (index 0) on HẠ CONT and hide no, soPhieu, actualDate
+        customTemplate.sheets.haCont = [
+            { key: 'reportDate', enabled: true },
+            { key: 'containerNo', enabled: true },
+            { key: 'netWeightKg', enabled: true },
+            { key: 'no', enabled: false },
+            { key: 'soPhieu', enabled: false }
+        ];
+        // Put statusLabel as column B (index 1) on TRẠNG THÁI
+        customTemplate.sheets.status = [
+            { key: 'containerNo', enabled: true },
+            { key: 'statusLabel', enabled: true },
+            { key: 'no', enabled: false }
+        ];
+        const customWb = await EastwoodContainerService.buildContainerReportWorkbook(
+            [...baselineEmpty, ...ha, ...load, ...tra],
+            { columnTemplate: customTemplate }
+        );
+        const cHa = customWb.getWorksheet('HẠ CONT');
+        expect(cHa.getCell('A9').value).toBe('Date');
+        expect(cHa.getCell('B9').value).toBe('Container1No.');
+        expect(cHa.getCell('C9').value).toBe('Cargo weight (kgs)');
+        // REPORT COUNTIF now dynamically references 'HẠ CONT'!$A:$A instead of $D:$D
+        const cRep = customWb.getWorksheet('REPORT');
+        expect(cRep.getCell('B10').value.formula).toBe("COUNTIF('HẠ CONT'!$A:$A,REPORT!A10)");
+        // TRẠNG THÁI summary COUNTIF now dynamically references $B$15:$B$16 instead of $F$15:$F$16
+        const cSt = customWb.getWorksheet('TRẠNG THÁI');
+        expect(cSt.getCell('A14').value).toBe('ContainerNo.');
+        expect(cSt.getCell('B14').value).toBe('Trạng thái cont');
+        expect(cSt.getCell('E10').value.formula).toBe('COUNTIF($B$15:$B$16,"Đang nằm bãi (đã xá)")');
+    }, 20000);
 
     it('preserves local IndexedDB events and auto-pushes them when cloud table is newly created and empty', async () => {
         const { dbContext } = await import('@/services/storage/DBContext');

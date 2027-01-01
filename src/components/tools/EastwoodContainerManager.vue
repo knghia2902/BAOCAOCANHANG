@@ -15,6 +15,7 @@ import {
     type UnknownContainerReviewItem
 } from '@/services/excel/EastwoodContainerService';
 import UnknownContainerReviewModal from './UnknownContainerReviewModal.vue';
+import EastwoodContainerReportConfigPanel from './EastwoodContainerReportConfigPanel.vue';
 import {
     parseWeighbridgeFile,
     formatIsoToDmy
@@ -55,8 +56,9 @@ const pageSize = 50;
 const historyExcelInputRef = ref<HTMLInputElement | null>(null);
 const scaleFileInputRef = ref<HTMLInputElement | null>(null);
 
-// Export Criteria Modal state
+// Export Criteria Modal & Column Config state
 const showExportModal = ref(false);
+const showReportConfig = ref(false);
 const exportCriteria = ref<{
     fromDate: string;
     toDate: string;
@@ -676,6 +678,22 @@ onMounted(() => {
                     <button
                         v-if="canExport"
                         type="button"
+                        @click="showReportConfig = !showReportConfig"
+                        :class="[
+                            'h-7 px-2.5 text-xs font-bold rounded-[8px] active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer border',
+                            showReportConfig
+                                ? 'bg-primary text-white border-primary shadow-sm'
+                                : 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
+                        ]"
+                        title="Tùy chỉnh file báo cáo: Chọn & sắp xếp cột xuất Excel cho từng sheet"
+                    >
+                        <span class="material-symbols-outlined text-sm">tune</span>
+                        <span>Cột BC</span>
+                    </button>
+
+                    <button
+                        v-if="canExport"
+                        type="button"
                         :disabled="exportingExcel || events.length === 0"
                         @click="openExportModal"
                         class="h-7 px-2.5 bg-primary text-white border border-primary text-xs font-bold rounded-[8px] hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
@@ -779,6 +797,14 @@ onMounted(() => {
             </div>
         </div>
 
+        <!-- Tùy chỉnh cột file báo cáo (Report Column Config Panel) -->
+        <EastwoodContainerReportConfigPanel
+            v-if="showReportConfig"
+            :updated-by="authStore.displayName || authStore.user || 'Admin'"
+            @close="showReportConfig = false"
+        />
+
+        <template v-else>
         <!-- Card 2: KPI Quick Summary -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
             <button
@@ -1137,6 +1163,7 @@ onMounted(() => {
                 </div>
             </div>
         </div>
+        </template>
 
         <!-- Baseline Upload Modal (Nạp tồn đầu kỳ Excel/CSV 1 cột mã cont) -->
         <div
@@ -1420,22 +1447,33 @@ onMounted(() => {
                 </div>
 
                 <!-- Footer -->
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
-                        @click="showExportModal = false"
-                        class="px-4 py-2 bg-white border border-primary/10 hover:border-primary text-primary font-bold rounded-2xl text-sm hover:bg-primary/5 active:scale-95 transition-all cursor-pointer"
+                        @click="showExportModal = false; showReportConfig = true"
+                        class="h-8 px-3 bg-primary/10 text-primary border border-primary/20 text-xs font-bold rounded-xl hover:bg-primary/20 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                        title="Chọn & sắp xếp các cột hiển thị trong file Excel xuất ra"
                     >
-                        Hủy
+                        <span class="material-symbols-outlined text-sm">tune</span>
+                        <span>Tùy chỉnh cột</span>
                     </button>
-                    <button
-                        type="button"
-                        :disabled="exportingExcel || selectedExportSheetCount === 0"
-                        @click="handleExportExcel"
-                        class="px-5 py-2 bg-primary text-white font-bold rounded-full text-sm shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all cursor-pointer disabled:opacity-40"
-                    >
-                        {{ exportingExcel ? 'Đang xuất...' : `Xuất báo cáo (${selectedExportSheetCount} sheet)` }}
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            @click="showExportModal = false"
+                            class="px-4 py-2 bg-white border border-primary/10 hover:border-primary text-primary font-bold rounded-2xl text-sm hover:bg-primary/5 active:scale-95 transition-all cursor-pointer"
+                        >
+                            Hủy
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="exportingExcel || selectedExportSheetCount === 0"
+                            @click="handleExportExcel"
+                            class="px-5 py-2 bg-primary text-white font-bold rounded-full text-sm shadow-[0_4px_0_0_#6495ed] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#6495ed] active:translate-y-[4px] active:shadow-none transition-all cursor-pointer disabled:opacity-40"
+                        >
+                            {{ exportingExcel ? 'Đang xuất...' : `Xuất (${selectedExportSheetCount} sheet)` }}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
